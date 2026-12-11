@@ -5,16 +5,20 @@ import {fileURLToPath} from "node:url";
 import {runInNewContext} from "node:vm";
 import {ARTICLES_PER_PAGE,getPageCount,getPageItems,paginationHtml} from "./pagination.mjs";
 import {findNewEditorialUrls,isEditorialArticleUrl} from "./indexnow-urls.mjs";
+import {validateEditorialContent} from "./editorial-guardrails.mjs";
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const read=p=>readFileSync(resolve(root,p),"utf8");
 const articles=JSON.parse(read("content/articles.json"));
+const editorialGuides=JSON.parse(read("content/editorial-guides.json"));
 const editorialFormats=JSON.parse(read("content/editorial-formats.json"));
 const featuredImages=JSON.parse(read("content/featured-images.json"));
 const reviewFeaturedImages=JSON.parse(read("content/review-featured-images.json"));
 assert.equal(Object.keys(featuredImages).length,0,"Use generic article covers until image rights are documented");
 assert.equal(Object.keys(reviewFeaturedImages).length,0,"Use generic review covers until image rights are documented");
 const reviews=JSON.parse(read("content/reviews.json"));
+const policyGuardrails=JSON.parse(read("content/policy-guardrails.json"));
+
 for(const [slug,im] of Object.entries(reviewFeaturedImages)){
   if(im.webp)assert.equal(im.webp,"assets/reviews/"+slug+".webp");
   assert.equal(im.jpg,"assets/reviews/"+slug+".jpg");
@@ -43,6 +47,7 @@ unique(urls,"sitemap URLs");
 unique(articles.map(a=>a.slug),"article slugs");
 const chapter39LegacySlug="boruto-two-blue-vortex-chapter-39-release-date-preview-predictions"; const chapter39Path="/reviews/manga/boruto-two-blue-vortex/chapter-39/"; const articlePath=a=>"/news/"+a.slug+"/"; const newsArticles=articles; const expectedArticles=articles.map(a=>base+articlePath(a));
 const series=JSON.parse(read("content/review-series.json"));
+validateEditorialContent({articles,reviews,guides:editorialGuides,series,policy:policyGuardrails});
 
 assert(Array.isArray(reviews),"Review records must be an array");
 
@@ -814,6 +819,10 @@ const htaccess=read(".htaccess");
 assert(htaccess.includes("RewriteRule ^(?:scripts|content|"),"Source directories accessible through hosting");
 assert(htaccess.includes("build-info.json"),"Build marker cache policy missing");
 assert(htaccess.includes("RewriteRule ^news/boruto-two-blue-vortex-chapter-39-release-date-preview-predictions/?$ /reviews/manga/boruto-two-blue-vortex/chapter-39/ [R=301,L]"),"Permanent redirect missing for former Chapter 39 URL");
+assert(htaccess.includes("RewriteRule ^assets/editorial-images/[^/]+\\.(?:jpg|webp|svg)$ /assets/legacy-cover.png [R=301,L]"),"Legacy article artwork redirect missing");
+assert(htaccess.includes("RewriteRule ^assets/reviews/[^/]+\\.(?:jpg|webp)$ /assets/legacy-cover.png [R=301,L]"),"Legacy review artwork redirect missing");
+assert(!existsSync(resolve(root,"assets/editorial-images")),"Legacy artwork remains publicly deployed");
+assert(readdirSync(resolve(root,"assets/reviews")).every(name=>!name.endsWith(".jpg")&&!name.endsWith(".webp")),"Legacy review artwork remains publicly deployed");
 assert(!existsSync(resolve(root,"news/"+chapter39LegacySlug+"/index.html")),"Old Chapter 39 news HTML must be removed to prevent duplicates");
 for(const pageUrl of urls){
  const pageHtml=read(localPath(pageUrl));
@@ -823,6 +832,14 @@ for(const pageUrl of urls){
 }
 assert(read("contact/index.html").includes('>Email USA Anime Club</a>'),"Contact CTA missing");
 assert(read("corrections/index.html").includes('>Request a correction</a>'),"Corrections CTA missing");
+assert(read("privacy/index.html").includes("AdSense ad-serving script is currently disabled"),"Privacy policy must disclose disabled ads");
+for(const review of reviews.filter(x=>x.reviewMode==="sourced")){
+ const route="reviews/"+review.kind+"/"+review.seriesSlug+"/"+review.installmentSlug+"/index.html";
+ assert(read(route).includes('name="robots" content="noindex, nofollow"'),"Sourced review must stay out of search until firsthand: "+route);
+}
+for(const article of articles.filter(x=>editorialFormats[x.slug]==="news"&&Date.now()-Date.parse(x.date+"T00:00:00Z")>policyGuardrails.staleNewsAfterDays*86400000)){
+ assert(read("news/"+article.slug+"/index.html").includes('name="robots" content="noindex, nofollow"'),"Stale news must be noindexed: "+article.slug);
+}
 assert(read("assets/styles.css").includes(".prose a.btn,.prose a.btn:visited,.prose a.btn:hover,.prose a.btn:focus-visible{color:#fff;text-decoration:none}"),"Prose call-to-action contrast regression");
 assert(read("assets/styles.css").includes(".prose a.btn.alt,.prose a.btn.alt:visited{color:var(--text)}"),"Outlined prose button contrast regression");
 assert(htaccess.includes('Header set CDN-Cache-Control "no-store"'),"No CDN anti-staleness header");
@@ -896,7 +913,6 @@ assert.deepEqual(archiveCards,orderedPublished.slice(0,12).map(a=>"/news/"+a.slu
 const ga4Id="G-G0TNMR0FQL";
 const clarityId="yyqq9cryjc";
 const adsPublisher="ca-pub-7937216909291905";
-const adsSrc="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client="+adsPublisher;
 const gaSrc="https://www.googletagmanager.com/gtag/js?id="+ga4Id;
 assert(!read("assets/site.js").includes("Editorial interaction analytics"),"Do not duplicate native measurement with custom instrumentation");
 // Validate EVERY committed and newly generated HTML file, even if intentionally
@@ -921,14 +937,17 @@ for(const expected of [...urls.map(localPath),"404.html"]){
 }
 for(const filePath of documentPaths){
  const html=read(filePath);
+ const mediaTags=html.matchAll(/<(?:img|iframe|video|audio|source|embed|object)\b[^>]*>/gi);
+ for(const match of mediaTags){
+  const source=match[0].match(/\b(?:src|srcset)=["']([^"']+)/i);
+  if(source&&/^https?:\/\//i.test(source[1]))assert.fail("Externally hosted media is prohibited: "+filePath+" "+source[1]);
+ }
  const count=fragment=>html.split(fragment).length-1;
- assert.equal(count('src="'+adsSrc+'"'),1,"AdSense code must occur once in "+filePath);
- assert.equal(count("adsbygoogle.js"),1,"Duplicate AdSense loader in "+filePath);
- assert(html.includes('name="google-adsense-account" content="'+adsPublisher+'"'),"AdSense account missing in "+filePath);
+ assert(!html.includes("adsbygoogle.js"),"AdSense loader must remain disabled in "+filePath);
+ assert(!html.includes("googlesyndication.com/pagead"),"Ad-serving endpoints must not appear in "+filePath);
+ assert(html.includes('name="google-adsense-account" content="'+adsPublisher+'"'),"Publisher verification metadata missing in "+filePath);
  const gaPos=html.indexOf('src="'+gaSrc+'"');
- const adPos=html.indexOf('src="'+adsSrc+'"');
  assert(gaPos>=0&&gaPos<html.indexOf("</head>"),"GA4 async tag missing from head: "+filePath);
- assert(adPos>=0&&adPos<html.indexOf("</head>"),"AdSense tag missing from head: "+filePath);
  assert.equal(count('src="'+gaSrc+'"'),1,"GA4 loader must appear once: "+filePath);
  assert.equal(count('window.gtag("config","'+ga4Id+'"'),1,"GA4 config must appear once: "+filePath);
  assert.equal(count('send_page_view:true'),1,"Automatic GA4 page_view must be on: "+filePath);
@@ -989,7 +1008,7 @@ const indexNowKey="05c970ca16a23e9256d8594bfad3a38f";
 assert(read(indexNowKey+".txt").trim()===indexNowKey,"IndexNow verification key file absent");
 assert(urls.every(u=>u.startsWith(base+"/")),"IndexNow must only submit same-host canonical URLs");
 
-const briefs=JSON.parse(read("content/editorial-guides.json"));
+const briefs=editorialGuides;
 assert.equal(Object.keys(briefs).length,articles.length,"Every article needs an original guide");
 const validScenes=new Set(["books","compare","reader","screen","calendar","clock","cinema","trophy","portal"]);
 for(const a of articles){
