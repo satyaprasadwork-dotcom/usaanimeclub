@@ -15,20 +15,20 @@ if(backfill.targetChapterStart!==1||backfill.targetChapterEnd!==20||!Array.isArr
  throw new Error("Unexpected Boruto backfill configuration");
 const target=Array.from({length:20},(_,i)=>base+"/reviews/manga/boruto-two-blue-vortex/chapter-"+(i+1)+"/");
 const liveSitemapUrls=new Set(canonicalSitemapUrls(sitemap));
-if(target.some(url=>!liveSitemapUrls.has(url)||!baseline.urls.includes(url)))
- throw new Error("Backfill may only contain baseline Boruto reviews present in the sitemap");
+if(target.some(url=>!baseline.urls.includes(url)))
+ throw new Error("Backfill may only contain baseline Boruto review URLs");
 if(backfill.confirmed.some(url=>!target.includes(url))||new Set(backfill.confirmed).size!==backfill.confirmed.length)
  throw new Error("Backfill confirmation ledger contains unexpected or duplicate URLs");
-const backfillPending=target.filter(url=>!backfill.confirmed.includes(url));
+const backfillPending=target.filter(url=>liveSitemapUrls.has(url)&&!backfill.confirmed.includes(url));
 const pending=[...fresh,...backfillPending];
 if(readFileSync(keyPath,"utf8").trim()!==key)throw new Error("Local IndexNow key file mismatch");
-console.log("IndexNow pending: "+fresh.length+" new articles, "+backfillPending.length+" one-time Boruto chapter backfill URLs.");
+console.log("IndexNow pending: "+fresh.length+" new sitemap-eligible pages, "+backfillPending.length+" eligible Boruto backfill URLs.");
 if(process.argv.includes("--dry-run")){
  for(const url of pending)console.log("NEW "+url);
  process.exit(0);
 }
 if(!pending.length){
- console.log("NO CHANGE: all new article and targeted historical review URLs are already recorded; no repeated submissions.");
+ console.log("NO CHANGE: all new sitemap-eligible pages and targeted historical reviews are already recorded or excluded by noindex; no repeated submissions.");
  process.exit(0);
 }
 const fetchWithTimeout=(url,options={})=>fetch(url,{...options,signal:AbortSignal.timeout(12000),headers:{"User-Agent":"USAAnimeClub-IndexNow/2.0",...(options.headers||{})}});
@@ -66,4 +66,4 @@ if(backfillPending.length){
  backfill.confirmed.sort();
  writeFileSync(backfillPath,JSON.stringify(backfill,null,2)+"\n");
 }
-console.log("RECEIVED: HTTP 200 for "+fresh.length+" new articles and "+backfillPending.length+" one-time Boruto historical reviews. Ledgers updated; all other old URLs, archive and pagination URLs were excluded. Indexing is not guaranteed.");
+console.log("RECEIVED: HTTP 200 for "+fresh.length+" new sitemap-eligible pages and "+backfillPending.length+" Boruto historical reviews. Ledgers updated; all other old URLs, archive and pagination URLs were excluded. Indexing is not guaranteed.");
