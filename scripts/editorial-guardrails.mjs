@@ -37,7 +37,7 @@ function checkSourceUrls(items,kind,policy){
     if(url.protocol!=="https:")throw Error("Source links must use HTTPS: "+source);
     if(blocked.some(domain=>host===domain||host.endsWith("."+domain)))throw Error("Prohibited piracy or file-sharing source host: "+host);
     if(!approved.has(host))throw Error("Unapproved source host; add it to content/policy-guardrails.json after rights review: "+host);
-    if(/\.(?:mkv|mp4|m4v|avi|mov|webm|m3u8|torrent|cbz|cbr|zip|rar)(?:$|[?#])/i.test(url.pathname+url.search+url.hash))throw Error("Direct media or archive links are prohibited: "+source);
+    if(/\.(?:mkv|mp4|m4v|avi|mov|webm|m3u8|torrent|cbz|cbr|zip|rar|jpe?g|png|gif|webp|svg)(?:$|[?#])/i.test(url.pathname+url.search+url.hash))throw Error("Direct media or archive links are prohibited: "+source);
   }
 }
 function approvalFor(item,kind,key,policy,baselineHash,today,current){
