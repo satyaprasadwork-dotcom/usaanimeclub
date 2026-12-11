@@ -6,6 +6,7 @@ import {createHash} from "node:crypto";
 import {ARTICLES_PER_PAGE,getPageCount,getPageItems,paginationHtml} from "./pagination.mjs";
 import {editorialCover} from "./editorial-art.mjs";
 import {buildReviewExperience} from "./review-experience.mjs";
+import {validateEditorialContent} from "./editorial-guardrails.mjs";
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 function buildSite(articles){
   const BASE="https://usaanimeclub.com",EMAIL="satyaprasadwork@gmail.com",BRAND="USA Anime Club",TODAY=new Date().toISOString().slice(0,10),SITE_START="2026-11-14",files={};
@@ -17,6 +18,9 @@ function buildSite(articles){
   const reviewSeries=JSON.parse(readFileSync(resolve(ROOT,"content/review-series.json"),"utf8"));
   const publishedReviews=JSON.parse(readFileSync(resolve(ROOT,"content/reviews.json"),"utf8"));
   const editorialFormats=JSON.parse(readFileSync(resolve(ROOT,"content/editorial-formats.json"),"utf8"));
+  const policyGuardrails=JSON.parse(readFileSync(resolve(ROOT,"content/policy-guardrails.json"),"utf8"));
+  const editorialGuides=JSON.parse(readFileSync(resolve(ROOT,"content/editorial-guides.json"),"utf8"));
+  validateEditorialContent({articles,reviews:publishedReviews,guides:editorialGuides,series:reviewSeries,policy:policyGuardrails,today:TODAY});
   // Original article illustrations may be paired raster assets or SVG wrappers around an embedded generated raster.
   const featuredImages=JSON.parse(readFileSync(resolve(ROOT,"content/featured-images.json"),"utf8"));
   if(Object.keys(featuredImages).length)throw Error("Article-specific artwork requires documented rights review; use generic conceptual covers for now.");
@@ -42,6 +46,9 @@ function buildSite(articles){
   // No changing timestamps/commit SHA are embedded, so CI regeneration stays stable.
   const buildId=createHash("sha256")
     .update(readFileSync(fileURLToPath(import.meta.url)))
+    .update(readFileSync(resolve(ROOT,"scripts/editorial-guardrails.mjs")))
+    .update(readFileSync(resolve(ROOT,"content/policy-guardrails.json")))
+    .update(readFileSync(resolve(ROOT,"content/editorial-guides.json")))
     .update(readFileSync(resolve(ROOT,"assets/styles.css")))
     .update(readFileSync(resolve(ROOT,"scripts/editorial-art.mjs")))
     .update(readFileSync(resolve(ROOT,"assets/site.js")))
@@ -77,12 +84,10 @@ function buildSite(articles){
   // Explicit editorial classification prevents evergreen features entering Google News.
   if(Object.keys(editorialFormats).length!==articles.length)throw Error("Article format manifest must match the published collection");
   for(const a of articles)if(!["news","feature"].includes(editorialFormats[a.slug]))throw Error("Article requires explicit news/feature type: "+a.slug);
-  // Enforce the publication's long-form threshold on the actual article paragraphs.
-  // Google/Bing do not mandate a word count; this is an editorial publishing preference.
+  // Count actual words for structured data; length alone is not a quality signal.
   const countWords=text=>String(text).trim().split(/\s+/).filter(Boolean).length;
   const articleWordCount=a=>a.sections.reduce((n,[heading,paragraphs])=>n+paragraphs.reduce((m,p)=>m+countWords(p),0),0);
   for(const a of articles){
-    if(articleWordCount(a)<1000)throw Error("Article has fewer than 1,000 body words: "+a.slug+" ("+articleWordCount(a)+")");
     const paragraphs=a.sections.flatMap(section=>section[1]);
     if(new Set(paragraphs.map(p=>p.trim())).size!==paragraphs.length)throw Error("Article contains duplicate paragraphs: "+a.slug);
   }
@@ -149,7 +154,6 @@ window.gtag("config","G-G0TNMR0FQL",{send_page_view:true});
   y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
 })(window,document,"clarity","script","yyqq9cryjc");
 </script>
-<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7937216909291905" crossorigin="anonymous"></script>
 ${schemas.map(s=>`<script type="application/ld+json">${ld(s)}</script>`).join("\n")}
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
@@ -215,7 +219,7 @@ ${newsTicker}
 <section class="book-shelf" aria-labelledby="books-heading"><div class="books-wrap">
 <h2 id="books-heading" class="books-visually-hidden">Books by T. Satya Prasad</h2>
 <div class="books-grid" role="region" aria-label="Book covers and Amazon links" tabindex="0">${homeBooks.map(book=>`<article class="book-item">
-<a class="book-cover" href="https://www.amazon.com/dp/${book.asin}" target="_blank" rel="noopener noreferrer" aria-label="View ${e(book.title)} on Amazon"><img src="https://images-na.ssl-images-amazon.com/images/P/${book.asin}.01._SCLZZZZZZZ_SX500_.jpg" alt="Cover of ${e(book.title)}" loading="lazy" decoding="async"></a>
+<a class="book-cover" href="https://www.amazon.com/dp/${book.asin}" target="_blank" rel="noopener noreferrer" aria-label="View ${e(book.title)} on Amazon"><span class="book-cover-title" aria-hidden="true">${e(book.title)}</span></a>
 <h3>${e(book.title)}</h3><p>${e(book.description)}</p>
 <a class="book-link" href="https://www.amazon.com/dp/${book.asin}" target="_blank" rel="noopener noreferrer">View on Amazon <span aria-hidden="true">↗</span></a>
 </article>`).join("")}</div></div></section>`;
@@ -325,13 +329,17 @@ ${evidence.length?`<div class="supporting-sources"><strong>Additional primary re
 <div class="grid">${relatedStories.map(card).join("")}</div></section>
 <section class="article-preferred-source" aria-label="Google Preferred Sources"><div class="article-preferred-source-copy"><strong>Follow USA Anime Club on Google</strong><p>Choose USA Anime Club as a preferred source for eligible news results.</p></div><a class="preferred-google-link" href="https://www.google.com/preferences/source?q=usaanimeclub.com" target="_blank" rel="noopener noreferrer">Add as a preferred source on Google</a></section></div>`;
     const schema={"@context":"https://schema.org","@type":editorialFormats[a.slug]==="news"?"NewsArticle":"Article","@id":BASE+path+"#article",mainEntityOfPage:{"@type":"WebPage","@id":BASE+path},headline:a.title,description:a.description,abstract:a.summary,image:[BASE+imageFor(a).social],datePublished:a.date,dateModified:a.modifiedAt||(a.modified||a.date),wordCount:articleWordCount(a),citation:[a.source,...evidence.map(ref=>ref.url)],about:{"@type":"Thing",name:a.category},author:{"@type":"Organization",name:"USA Anime Club Editorial",url:BASE+"/about/"},editor:{"@type":"Person",name:"Satya Prasad",url:BASE+"/about/#editor-in-chief"},publisher:org,inLanguage:"en-US",articleSection:a.category,isAccessibleForFree:true,keywords:a.keywords};
-    files[path.slice(1)+"index.html"]=shell({path,title,desc:a.description,kw:a.keywords,main:content,article:true,image:imageFor(a).social,imageAlt:imageFor(a).alt,schemas:[schema,bc(crumbs)]});
+    const staleNews=editorialFormats[a.slug]==="news"&&Date.parse(TODAY+"T00:00:00Z")-Date.parse(a.date+"T00:00:00Z")>policyGuardrails.staleNewsAfterDays*86400000;
+    files[path.slice(1)+"index.html"]=shell({path,title,desc:a.description,kw:a.keywords,main:content,article:true,noindex:staleNews,image:imageFor(a).social,imageAlt:imageFor(a).alt,schemas:[schema,bc(crumbs)]});
     // Use approved art for both the page fallback and social preview when an image is supplied.
     const coverSvg=featuredImages[a.slug]?.svg?readFileSync(resolve(ROOT,featuredImages[a.slug].svg),"utf8"):editorialCover(a,a.readerGuide);
     files["assets/news/"+a.slug+".svg"]=coverSvg;
     files["assets/news/"+a.slug+".png"]=new Resvg(coverSvg).render().asPng();
   }
   files["assets/logo.png"]=new Resvg(readFileSync(resolve(ROOT,"assets/favicon.svg"),"utf8"),{fitTo:{mode:"width",value:256}}).render().asPng();
+  const legacyCover=editorialCover({category:"Anime",slug:"editorial-archive",title:"USA Anime Club"},{scene:"reader",label:"EDITORIAL ARCHIVE"});
+  files["assets/legacy-cover.svg"]=legacyCover;
+  files["assets/legacy-cover.png"]=new Resvg(legacyCover).render().asPng();
   Object.assign(files,buildReviewExperience({BASE,series:reviewSeries,reviews:publishedReviews,articles,files,shell,pageLd,bc,bread,e,fmt,org,editorialCover,Resvg,reviewFeaturedImages}));
   const pages=JSON.parse(readFileSync(resolve(ROOT,"content/site-pages.json"),"utf8"));
   for(const {slug,name,title,desc,kw,content} of pages){
@@ -358,6 +366,9 @@ ${evidence.length?`<div class="supporting-sources"><strong>Additional primary re
   // Keep source/configuration files private from the served static site.
   files[".htaccess"]+=String.raw`<IfModule mod_rewrite.c>
   RewriteEngine On
+  # Old artwork paths resolve to a generic original cover after legacy art is purged.
+  RewriteRule ^assets/editorial-images/[^/]+\.(?:jpg|webp|svg)$ /assets/legacy-cover.png [R=301,L]
+  RewriteRule ^assets/reviews/[^/]+\.(?:jpg|webp)$ /assets/legacy-cover.png [R=301,L]
   # The retired press desk now uses the contact page.
   RewriteRule ^press/?$ /contact/ [R=301,L]
   # Chapter 39 moved from news into the same URL family as all other Boruto chapters.
@@ -400,6 +411,18 @@ for(const a of input){
 }
 const results=buildSite(input);const check=process.argv.includes("--check");let errors=0;
 for(const [path,content] of Object.entries(results)){const dst=resolve(ROOT,path),expected=typeof content==="string"?Buffer.from(content,"utf8"):Buffer.from(content);if(check){if(!existsSync(dst)||!readFileSync(dst).equals(expected)){console.error("Outdated:",path);errors++}}else{mkdirSync(dirname(dst),{recursive:true});writeFileSync(dst,expected)}}
+// Remove unreferenced legacy artwork so protected character art cannot remain public.
+const legacyEditorialDir=resolve(ROOT,"assets","editorial-images");
+if(existsSync(legacyEditorialDir)){
+  if(check){console.error("Legacy artwork directory must be removed:",legacyEditorialDir);errors++}
+  else rmSync(legacyEditorialDir,{recursive:true,force:true});
+}
+const reviewAssetsDir=resolve(ROOT,"assets","reviews");
+if(existsSync(reviewAssetsDir))for(const entry of readdirSync(reviewAssetsDir,{withFileTypes:true})){
+  if(!entry.isFile()||(!entry.name.endsWith(".jpg")&&!entry.name.endsWith(".webp")))continue;
+  if(check){console.error("Legacy review artwork must be removed:",entry.name);errors++}
+  else rmSync(resolve(reviewAssetsDir,entry.name),{force:true});
+}
 // Purge only obsolete generated article routes and associated SVGs.
 const slugs=new Set(input.map(a=>a.slug));
 for(const entry of readdirSync(resolve(ROOT,"news"),{withFileTypes:true})){
