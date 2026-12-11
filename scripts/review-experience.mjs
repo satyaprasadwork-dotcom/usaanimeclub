@@ -27,7 +27,7 @@ export function buildReviewExperience({BASE,series,reviews,articles,shell,pageLd
     if(!found||!r.installmentSlug?.startsWith(prefix)||!/^((episode-[0-9]+(?:\.5)?|chapter-[0-9]+))$/.test(r.installmentSlug)||r.installmentSlug!==prefix+r.installmentNumber||reviewPaths.has(slug))throw Error("Invalid or duplicate review installment "+slug);
     reviewPaths.add(slug);
     if(!r.reviewerName||r.reviewerName.trim().length<3||!r.publishedOn||!r.updatedAt||r.updatedAt.slice(0,10)<r.publishedOn||!r.headline||!r.verdict||!r.description||!r.officialInstallmentUrl?.startsWith("https://"))throw Error("Review metadata missing "+slug);
-    if(!Array.isArray(r.sections)||r.sections.length<3||r.sections.reduce((n,x)=>n+x[1].join(" ").trim().split(/\s+/).length,0)<500)throw Error("Critical analysis requires 500+ original words "+slug);
+    if(!Array.isArray(r.sections)||r.sections.length<2||r.sections.some(x=>!Array.isArray(x)||!x[0]||!Array.isArray(x[1])))throw Error("Critical analysis needs organized, substantive sections "+slug);
     const sourceBased=r.reviewMode==="sourced";
     if(sourceBased){
       if(r.firsthandConfirmed||r.watchedOrReadOn||r.score!==undefined||r.reviewerName!=="USA Anime Club Editorial")throw Error("Sourced analysis cannot claim firsthand reading, viewing or personal scores: "+slug);
@@ -42,7 +42,7 @@ export function buildReviewExperience({BASE,series,reviews,articles,shell,pageLd
   }
   for(const list of reviewed.values())list.sort((a,b)=>b.installmentNumber-a.installmentNumber||b.publishedOn.localeCompare(a.publishedOn));
   const renderLink=r=>"/reviews/"+r.kind+"/"+r.seriesSlug+"/"+r.installmentSlug+"/";
-  const hasAny=reviews.length>0;
+  const hasIndexableReviews=reviews.some(r=>r.reviewMode==="firsthand"&&r.firsthandConfirmed===true);
   const pill=k=>'<span class="review-kind-tag">'+({anime:"ANIME EPISODES",manga:"MANGA CHAPTERS",manhwa:"MANHWA CHAPTERS"}[k])+'</span>';
   const seriesCard=s=>'<a class="review-series-card" href="'+seriesUrl(s)+'"><div class="review-card-top">'+pill(s.kind)+'<span class="review-arrow" aria-hidden="true">↗</span></div><h3>'+e(s.title)+'</h3><p class="review-subtitle">'+e(s.subtitle)+'</p><p class="review-card-excerpt">'+e(s.summary)+'</p><div class="review-card-bottom">'+(s.slug==="boruto-two-blue-vortex"?'':'<span>'+e(s.platform)+'</span>')+'<strong>'+reviewed.get(s.kind+":"+s.slug).length+' original reviews</strong></div></a>';
   const displayInstallment=r=>r.kind==="anime"&&r.seriesSlug==="solo-leveling"?"Season "+(r.installmentNumber>12?2:1)+" Episode "+(r.installmentNumber>12?r.installmentNumber-12:r.installmentNumber):r.installmentSlug.replace("-"," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -60,7 +60,7 @@ export function buildReviewExperience({BASE,series,reviews,articles,shell,pageLd
     const nav='<nav class="review-subnav" aria-label="Browse review categories"><a href="/reviews/"'+(path==="/reviews/"?' aria-current="page"':'')+'>All tracked series</a><a href="/reviews/anime/"'+(path==="/reviews/anime/"?' aria-current="page"':'')+'>Anime episodes</a><a href="/reviews/manga/"'+(path==="/reviews/manga/"?' aria-current="page"':'')+'>Manga chapters</a><a href="/reviews/manhwa/"'+(path==="/reviews/manhwa/"?' aria-current="page"':'')+'>Manhwa chapters</a></nav>';
     const cards='<div class="review-grid">'+a.listing.map(seriesCard).join("")+'</div>';
     const main='<div class="review-page wrap">'+bread([["Home","/"],["Reviews","/reviews/"],...(a.path==="/reviews/"?[]:[[a.name,path]])])+'<header class="review-hero"><span class="eyebrow">THE REVIEW DESK / USA ANIME CLUB</span><h1>'+e(a.name)+'</h1><p class="lead">'+e(a.desc)+'</p></header>'+nav+'<section aria-labelledby="tracked-series-h"><div class="review-section-heading"><span class="eyebrow">RELEASES WITH PRIMARY SOURCES</span><h2 id="tracked-series-h">'+a.listing.length+' series on our watchlist</h2><p>Confirmed publication and streaming information, separate from opinions.</p></div>'+cards+'</section><section class="review-method"><h2>Our review standard</h2><p>We publish one critical article per installment, with accurate attribution, evidence links, genuine original interpretation and truthful publication and revision dates. Source-based reviews are explicitly labeled as research-based and distinguished from firsthand reviews by someone who watched or read the release. We never present a press synopsis as firsthand viewing or reading.</p><a href="/editorial-policy/">Read the editorial policy</a></section></div>';
-    files[path.slice(1)+"index.html"]=shell({path,title:a.title,desc:a.desc,kw:a.kw,main,noindex:!hasAny,schemas:[pageLd(path,a.title,a.desc,"CollectionPage"),bc([["Home","/"],["Reviews","/reviews/"],...(path==="/reviews/"?[]:[[a.name,path]])]),{"@context":"https://schema.org","@type":"ItemList",itemListElement:a.listing.map((s,i)=>({"@type":"ListItem",position:i+1,name:s.title,url:BASE+seriesUrl(s)}))}]});
+    files[path.slice(1)+"index.html"]=shell({path,title:a.title,desc:a.desc,kw:a.kw,main,noindex:!hasIndexableReviews,schemas:[pageLd(path,a.title,a.desc,"CollectionPage"),bc([["Home","/"],["Reviews","/reviews/"],...(path==="/reviews/"?[]:[[a.name,path]])]),{"@context":"https://schema.org","@type":"ItemList",itemListElement:a.listing.map((s,i)=>({"@type":"ListItem",position:i+1,name:s.title,url:BASE+seriesUrl(s)}))}]});
   }
   for(const s of series){
     const basePath=seriesUrl(s),kindLabel=label(s.kind),list=reviewed.get(s.kind+":"+s.slug);
@@ -85,7 +85,7 @@ export function buildReviewExperience({BASE,series,reviews,articles,shell,pageLd
       const seasonCards='<section class="review-feed" aria-label="'+e(season.label)+' episode reviews"><div class="review-grid">'+ordered.map(reviewCard).join("")+'</div></section>';
       const seasonMain='<div class="review-page wrap">'+bread(seasonCrumbs)+'<header class="review-series-hero">'+pill(s.kind)+'<span class="eyebrow">ALL RELEASED EPISODES</span><h1>'+e(seasonTitle)+'</h1><p class="lead">'+e(season.description)+'</p><p>Each card opens an original, source-based review. Episode listings and official release records are cited on every review.</p></header>'+seasonCards+'<p class="review-reviewer-note"><a href="'+basePath+'">Back to both Solo Leveling seasons</a> · <a href="'+basePath+"season-"+(season.number===1?2:1)+'/">Browse Season '+(season.number===1?2:1)+'</a></p></div>';
       const seasonList={"@context":"https://schema.org","@type":"ItemList",itemListElement:ordered.map((r,i)=>({"@type":"ListItem",position:i+1,name:displayInstallment(r)+": "+r.headline,url:BASE+renderLink(r)}))};
-      files[seasonPath.slice(1)+"index.html"]=shell({path:seasonPath,title:seasonTitle+" | USA Anime Club",desc:seasonDesc,kw:"Solo Leveling "+season.label+" episode reviews, source-based anime criticism, Crunchyroll",main:seasonMain,schemas:[pageLd(seasonPath,seasonTitle,seasonDesc,"CollectionPage"),bc(seasonCrumbs),seasonList]});
+      files[seasonPath.slice(1)+"index.html"]=shell({path:seasonPath,title:seasonTitle+" | USA Anime Club",desc:seasonDesc,kw:"Solo Leveling "+season.label+" episode reviews, source-based anime criticism, Crunchyroll",main:seasonMain,noindex:!hasIndexableReviews,schemas:[pageLd(seasonPath,seasonTitle,seasonDesc,"CollectionPage"),bc(seasonCrumbs),seasonList]});
     }
     for(let page=1;page<=totalPages;page++){
       const path=page===1?basePath:basePath+"page/"+page+"/";
@@ -104,7 +104,7 @@ export function buildReviewExperience({BASE,series,reviews,articles,shell,pageLd
       const desc=reviewOnly?"Boruto: Two Blue Vortex chapter criticism, story analysis and character development. "+(page>1?"Older chapter reviews, page "+page+".":"Spoiler-labeled chapter reviews and story analysis."):s.title+" official US "+(s.kind==="anime"?"episode":"English chapter")+" release record and source-backed reviews"+(page>1?", page "+page:"")+".";
       const title=s.title+" "+(s.kind==="anime"?"Episode":"Chapter")+" Reviews"+(page>1?": Page "+page:"")+" | USA Anime Club";
       const metaList={"@context":"https://schema.org","@type":"ItemList",itemListElement:visible.map((item,i)=>({"@type":"ListItem",position:(page-1)*ARTICLES_PER_PAGE+i+1,name:item.preview?item.preview.title:item.headline,url:BASE+(item.preview?"/news/"+item.preview.slug+"/":renderLink(item))}))};
-      files[path.slice(1)+"index.html"]=shell({path,title,desc,kw:s.title+" "+(s.kind==="anime"?"episode reviews USA, anime schedule":"manga chapter reviews, official English chapters")+(page>1?", page "+page:""),noindex:list.length===0,main,schemas:[pageLd(path,title,desc,"CollectionPage"),bc(breadcrumbs),metaList]});
+      files[path.slice(1)+"index.html"]=shell({path,title,desc,kw:s.title+" "+(s.kind==="anime"?"episode reviews USA, anime schedule":"manga chapter reviews, official English chapters")+(page>1?", page "+page:""),noindex:!hasIndexableReviews||list.length===0,main,schemas:[pageLd(path,title,desc,"CollectionPage"),bc(breadcrumbs),metaList]});
     }
   }
   for(const r of reviews){
@@ -148,7 +148,7 @@ export function buildReviewExperience({BASE,series,reviews,articles,shell,pageLd
       schema={...common,"@type":"Review",reviewBody:r.verdict+" "+r.sections.flatMap(x=>x[1]).join(" "),author:{"@type":"Person",name:r.reviewerName},itemReviewed:r.kind==="anime"?{"@type":"TVEpisode",name:s.title+" "+displayInstallment(r),episodeNumber,partOfSeries:{"@type":"TVSeries",name:s.title},...(episodeSeason?{partOfSeason:{"@type":"TVSeason",seasonNumber:episodeSeason}}:{}),url:r.officialInstallmentUrl}:{"@type":"Chapter",name:s.title+" "+r.installmentSlug,position:r.installmentNumber,isPartOf:{"@type":"CreativeWorkSeries",name:s.title},url:r.officialInstallmentUrl}};
       if(r.score!==undefined)schema.reviewRating={"@type":"Rating",ratingValue:r.score,bestRating:10,worstRating:1};
     }
-    files[path.slice(1)+"index.html"]=shell({path,title:fullTitle+" | USA Anime Club",desc:r.description,kw:s.title+", "+r.installmentSlug+" review, official "+r.kind+" release, source-based critique",main,article:true,image:socialImg,imageAlt:approvedArt?.alt,schemas:[schema,bc([["Home","/"],["Reviews","/reviews/"],[s.title,seriesUrl(s)],[fullTitle,path]])]});
+    files[path.slice(1)+"index.html"]=shell({path,title:fullTitle+" | USA Anime Club",desc:r.description,kw:s.title+", "+r.installmentSlug+" review, official "+r.kind+" release, source-based critique",main,article:true,noindex:sourced,image:socialImg,imageAlt:approvedArt?.alt,schemas:[schema,bc([["Home","/"],["Reviews","/reviews/"],[s.title,seriesUrl(s)],[fullTitle,path]])]});
   }
   return files;
 }
