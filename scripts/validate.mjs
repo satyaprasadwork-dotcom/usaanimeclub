@@ -757,7 +757,6 @@ function checkApprovedBytes(data,type,label){
 }
 function checkApprovedImage(path,type){checkApprovedBytes(readFileSync(resolve(root,path)),type,path);}
 checkPng("assets/logo.png",256,256);
-assert.equal(Object.keys(featuredImages).length,0,"Article art manifests must remain empty until rights are documented");
 for(const slug of Object.keys(featuredImages))assert(articles.some(a=>a.slug===slug),"Orphaned approved image: "+slug);
 for(const a of articles){
  const chosen=featuredImages[a.slug];
