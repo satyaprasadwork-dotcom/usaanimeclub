@@ -984,7 +984,7 @@ for(const slug of ["us-state-privacy","european-privacy"]){
  assert(read("index.html").includes('href="/'+slug+'/"'),"Regional privacy page must be linked in site footer: "+slug);
 }
 const privacyNotice=read("privacy/index.html");
-assert(privacyNotice.includes("Google AdSense publisher script"),"Privacy policy must disclose AdSense");
+assert(privacyNotice.includes("AdSense ad-serving script is currently disabled"),"Privacy policy must disclose disabled ads");
 assert(!read("assets/privacy.js").includes("localStorage")&&!read("assets/privacy.js").includes('gtag("consent"'),"Legacy runtime must have no local preference gates");
 const robotsRules=read("robots.txt");
 assert(robotsRules.includes("User-agent: *")&&robotsRules.includes("Allow: /"),"robots.txt must permit public pages");
