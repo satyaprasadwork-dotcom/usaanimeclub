@@ -126,8 +126,9 @@ for(const s of series){
   assert(html.includes('datetime="'+s.checkedOn+'"'),"Verification date missing "+path);
  }
  const activeReviews=reviews.filter(r=>r.kind===s.kind&&r.seriesSlug===s.slug);
- if(activeReviews.length===0)assert(html.includes('meta name="robots" content="noindex, nofollow"'),"Unreviewed release hub must be noindex "+path);
- else assert(!html.includes('meta name="robots" content="noindex, nofollow"'),"Reviewed hub must be indexable "+path);
+ const indexableReviews=activeReviews.some(r=>r.reviewMode==="firsthand"&&r.firsthandConfirmed===true);
+ if(!indexableReviews)assert(html.includes('meta name="robots" content="noindex, nofollow"'),"Source-only release hub must be noindex "+path);
+ else assert(!html.includes('meta name="robots" content="noindex, nofollow"'),"Firsthand review hub should be indexable "+path);
  for(const newsSlug of s.relatedNewsSlugs)assert(html.includes('/news/'+newsSlug+'/'),"Source-linked related news missing "+path);
  if(s.slug==="boruto-two-blue-vortex"){
   assert(!html.includes("US platform / publisher"),"Boruto review hub must omit optional publisher metadata");
@@ -143,7 +144,7 @@ for(const s of series){
 }
 for(const page of ["reviews/index.html","reviews/anime/index.html","reviews/manga/index.html","reviews/manhwa/index.html"]){
  const html=read(page);
- if(reviews.length===0)assert(html.includes('meta name="robots" content="noindex, nofollow"'),"Empty critical archive must not be indexed "+page);
+ const hasFirsthand=reviews.some(r=>r.reviewMode==="firsthand"&&r.firsthandConfirmed===true); assert(html.includes('meta name="robots" content="noindex, nofollow"')===!hasFirsthand,"Review archives stay noindex until firsthand: "+page);
  assert(html.includes("OFFICIAL")||html.includes("official"),"Review landing lacks source-backed context "+page);
  assert(!html.includes("Published criticism"),"Review archives should show cards without a redundant heading "+page);
  assert(!html.includes("review-introduction")&&!html.includes("USA Anime Club follows selected US anime episode"),"Redundant two-column explanation must be removed from review archives "+page);
