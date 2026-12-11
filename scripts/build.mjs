@@ -19,6 +19,7 @@ function buildSite(articles){
   const editorialFormats=JSON.parse(readFileSync(resolve(ROOT,"content/editorial-formats.json"),"utf8"));
   // Original article illustrations may be paired raster assets or SVG wrappers around an embedded generated raster.
   const featuredImages=JSON.parse(readFileSync(resolve(ROOT,"content/featured-images.json"),"utf8"));
+  if(Object.keys(featuredImages).length)throw Error("Article-specific artwork requires documented rights review; use generic conceptual covers for now.");
   for(const [slug,image] of Object.entries(featuredImages)){
     if(!articles.some(a=>a.slug===slug))throw Error("Approved featured image has no article: "+slug);
     const revision=image.revision??0;if(!Number.isSafeInteger(revision)||revision<0)throw Error("Invalid featured image revision: "+slug);const suffix=revision?"-rev-"+revision:"";
@@ -30,6 +31,7 @@ function buildSite(articles){
   }
   // Approved, chapter-specific review images; all other review art retains SVG/PNG fallback.
   const reviewFeaturedImages=JSON.parse(readFileSync(resolve(ROOT,"content/review-featured-images.json"),"utf8"));
+  if(Object.keys(reviewFeaturedImages).length)throw Error("Review artwork requires documented rights review; use generic conceptual covers for now.");
   for(const [slug,image] of Object.entries(reviewFeaturedImages)){
     if(!publishedReviews.some(r=>r.kind+"-"+r.seriesSlug+"-"+r.installmentSlug===slug))throw Error("Featured review image has no review: "+slug);
     if((image.webp!==undefined&&image.webp!=="assets/reviews/"+slug+".webp")||image.jpg!=="assets/reviews/"+slug+".jpg")throw Error("Invalid review art path: "+slug);
