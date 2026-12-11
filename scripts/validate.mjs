@@ -834,7 +834,7 @@ for(const pageUrl of urls){
 }
 assert(read("contact/index.html").includes('>Email USA Anime Club</a>'),"Contact CTA missing");
 assert(read("corrections/index.html").includes('>Request a correction</a>'),"Corrections CTA missing");
-assert(read("privacy/index.html").includes("AdSense ad-serving script is currently disabled"),"Privacy policy must disclose disabled ads");
+assert(read("privacy/index.html").includes("AdSense ad-serving script is included on every site page"),"Privacy policy must disclose AdSense");
 for(const review of reviews.filter(x=>x.reviewMode==="sourced")){
  const route="reviews/"+review.kind+"/"+review.seriesSlug+"/"+review.installmentSlug+"/index.html";
  assert(read(route).includes('name="robots" content="noindex, nofollow"'),"Sourced review must stay out of search until firsthand: "+route);
@@ -915,6 +915,7 @@ assert.deepEqual(archiveCards,orderedPublished.slice(0,12).map(a=>"/news/"+a.slu
 const ga4Id="G-G0TNMR0FQL";
 const clarityId="yyqq9cryjc";
 const adsPublisher="ca-pub-7937216909291905";
+const adsSrc="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client="+adsPublisher;
 const approvedOutboundHosts=new Set(policyGuardrails.approvedOutboundHosts.map(x=>x.toLowerCase().replace(/^www\./,"")));
 const blockedOutboundHosts=policyGuardrails.blockedSourceHosts.map(x=>x.toLowerCase().replace(/^www\./,""));
 const gaSrc="https://www.googletagmanager.com/gtag/js?id="+ga4Id;
@@ -958,9 +959,11 @@ for(const filePath of documentPaths){
   assert(!/\.(?:mkv|mp4|m4v|avi|mov|webm|m3u8|torrent|cbz|cbr|zip|rar)(?:$|[?#])/i.test(link.pathname+link.search+link.hash),"Direct media/archive link prohibited: "+href);
  }
  const count=fragment=>html.split(fragment).length-1;
- assert(!html.includes("adsbygoogle.js"),"AdSense loader must remain disabled in "+filePath);
- assert(!html.includes("googlesyndication.com/pagead"),"Ad-serving endpoints must not appear in "+filePath);
+ assert.equal(count('src="'+adsSrc+'"'),1,"AdSense loader must appear once in "+filePath);
+ assert.equal(count("adsbygoogle.js"),1,"Duplicate AdSense loader in "+filePath);
  assert(html.includes('name="google-adsense-account" content="'+adsPublisher+'"'),"Publisher verification metadata missing in "+filePath);
+ const adPos=html.indexOf('src="'+adsSrc+'"');
+ assert(adPos>=0&&adPos<html.indexOf("</head>"),"AdSense tag missing from head: "+filePath);
  const gaPos=html.indexOf('src="'+gaSrc+'"');
  assert(gaPos>=0&&gaPos<html.indexOf("</head>"),"GA4 async tag missing from head: "+filePath);
  assert.equal(count('src="'+gaSrc+'"'),1,"GA4 loader must appear once: "+filePath);
@@ -984,7 +987,7 @@ for(const slug of ["us-state-privacy","european-privacy"]){
  assert(read("index.html").includes('href="/'+slug+'/"'),"Regional privacy page must be linked in site footer: "+slug);
 }
 const privacyNotice=read("privacy/index.html");
-assert(privacyNotice.includes("AdSense ad-serving script is currently disabled"),"Privacy policy must disclose disabled ads");
+assert(privacyNotice.includes("AdSense ad-serving script is included on every site page"),"Privacy policy must disclose AdSense");
 assert(!read("assets/privacy.js").includes("localStorage")&&!read("assets/privacy.js").includes('gtag("consent"'),"Legacy runtime must have no local preference gates");
 const robotsRules=read("robots.txt");
 assert(robotsRules.includes("User-agent: *")&&robotsRules.includes("Allow: /"),"robots.txt must permit public pages");
