@@ -11,6 +11,9 @@ Options -MultiViews
 </IfModule>
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # Serve generic vector concepts where legacy HTML still requests unlicensed character artwork.
+  RewriteRule ^assets/editorial-images/([^/]+?)(?:-rev-[0-9]+)?\.(?:svg|jpe?g|webp)$ /assets/news/$1.png [R=302,L,NC]
+  RewriteRule ^assets/reviews/([^/]+)\.(?:jpe?g|webp)$ /assets/reviews/$1.png [R=302,L,NC]
   # The retired press desk now uses the contact page.
   RewriteRule ^press/?$ /contact/ [R=301,L]
   # Chapter 39 moved from news into the same URL family as all other Boruto chapters.
