@@ -22,13 +22,13 @@ There is no minimum article word count. Article length should follow verified fa
 
 NewsArticle JSON-LD includes reported source citation, topical subject and accurate word count. The shared article HTML template stays locked; source content and artwork themes are data-driven.
 
-AdSense approval cannot be inferred from article length or passing CI. Before applying, independently verify live deployment, content accuracy and image rights, privacy and consent behavior, site access, and AdSense account status. Low-value content requires original editorial work; this repository does not claim that automated copy or a source link proves that value. Do not add unverified AdSense publisher IDs or ads.txt declarations.
+AdSense approval cannot be inferred from article length or passing CI. Before applying, independently verify live deployment, content accuracy and image rights, privacy and consent behavior, site access, and AdSense account status. Every current article has been read by Satya Prasad; a read-through is not a substitute for original reader value and does not independently verify every claim. Do not add unverified AdSense publisher IDs or ads.txt declarations.
 
 ## Site identity and Google's Preferred Sources
 
 Cards use a shared category-header component with the category name right-aligned and a four-category color system; there are no dispatch labels or numbers. Site typography uses Fraunces headlines, IBM Plex Sans text and IBM Plex Mono editorial labels. The Google link is an official publisher deeplink to `https://www.google.com/preferences/source?q=usaanimeclub.com`; users must select the site themselves, and Google controls source eligibility. No third-party script is necessary for that link.
 
-Editorial quality is assessed through primary-source attribution, editing and accuracy checks. Automated paragraph and similarity checks do not certify a zero-plagiarism score. Do not present generated content as independent eyewitness reporting or assert a human review that did not occur.
+Editorial quality is assessed through primary-source attribution, editing and accuracy checks. Automated paragraph and similarity checks do not certify a zero-plagiarism score. Do not present generated content as independent eyewitness reporting or assert a human review that did not occur. Satya Prasad has read every article currently published; this confirms an editorial read-through, not firsthand experience or independent verification of every claim.
 
 ## Article card palette
 
