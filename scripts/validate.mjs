@@ -175,7 +175,7 @@ for(const s of series){
     .sort((a,b)=>a.installmentNumber-b.installmentNumber);
    const seasonFile="reviews/anime/solo-leveling/season-"+season+"/index.html";
    const seasonHtml=read(seasonFile);
-   assert(urls.includes(base+seasonPath),"Solo Leveling season page missing from sitemap "+seasonPath);
+   assert(!urls.includes(base+seasonPath),"Sourced Solo Leveling season page must stay out of sitemap "+seasonPath); assert(seasonHtml.includes('name="robots" content="noindex, nofollow"'),"Sourced Solo Leveling season page must be noindexed "+seasonPath);
    assert(seasonHtml.includes('rel="canonical" href="'+base+seasonPath+'"'),"Incorrect Solo Leveling season canonical "+seasonPath);
    const actual=[...seasonHtml.matchAll(/class="review-published-card" href="([^"]+)"/g)].map(m=>m[1]);
    const expected=seasonReviews.map(r=>basePath+r.installmentSlug+"/");
@@ -195,7 +195,7 @@ for(const s of series){
   const path="reviews/"+s.kind+"/"+s.slug+"/"+(page===1?"":"page/"+page+"/")+"index.html";
   const html=read(path);
   assert(html.includes('rel="canonical" href="'+base+route+'"'),"Incorrect review pagination canonical "+route);
-  if(items.length)assert(urls.includes(base+route),"Published review pagination omitted from sitemap "+route);
+  const indexableItems=items.some(r=>r.reviewMode==="firsthand"&&r.firsthandConfirmed===true); if(indexableItems)assert(urls.includes(base+route),"Firsthand review pagination omitted from sitemap "+route); else assert(!urls.includes(base+route),"Source-only review pagination must stay out of sitemap "+route);
   const actual=[...html.matchAll(/class="review-published-card" href="([^"]+)"/g)].map(m=>m[1]);
   const expected=getPageItems(archiveItems,page).map(item=>item.preview?"/news/"+item.preview.slug+"/":basePath+item.installmentSlug+"/");
   assert(actual.length<=ARTICLES_PER_PAGE,"Review page exceeds twelve cards "+route);
@@ -221,9 +221,10 @@ if(reviews.length===0)assert(!urls.some(u=>u.includes("/reviews/")),"Noindex pre
 else {
   for(const r of reviews){
     const u=base+"/reviews/"+r.kind+"/"+r.seriesSlug+"/"+r.installmentSlug+"/";
-    assert(urls.includes(u),"Published criticism missing from sitemap "+u);
+    const indexableReview=r.reviewMode==="firsthand"&&r.firsthandConfirmed===true; if(indexableReview)assert(urls.includes(u),"Firsthand review missing from sitemap "+u); else assert(!urls.includes(u),"Source-based review must stay out of sitemap "+u);
     const path="reviews/"+r.kind+"/"+r.seriesSlug+"/"+r.installmentSlug+"/index.html";
     const html=read(path);
+    if(!indexableReview)assert(read(path).includes('name="robots" content="noindex, nofollow"'),"Source-based review must be noindexed "+u);
     const seriesInfo=series.find(s=>s.kind===r.kind&&s.slug===r.seriesSlug);
     const installmentLabel=r.kind==="anime"&&r.seriesSlug==="solo-leveling"?"Season "+(r.installmentNumber>12?2:1)+" Episode "+(r.installmentNumber>12?r.installmentNumber-12:r.installmentNumber):r.installmentSlug.replace("-"," ").replace(/\b\w/g,ch=>ch.toUpperCase());
     const expectedReviewTitle=seriesInfo.title+" "+installmentLabel+" Review: "+r.headline;
