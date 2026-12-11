@@ -913,6 +913,8 @@ assert.deepEqual(archiveCards,orderedPublished.slice(0,12).map(a=>"/news/"+a.slu
 const ga4Id="G-G0TNMR0FQL";
 const clarityId="yyqq9cryjc";
 const adsPublisher="ca-pub-7937216909291905";
+const approvedOutboundHosts=new Set(policyGuardrails.approvedOutboundHosts.map(x=>x.toLowerCase().replace(/^www\./,"")));
+const blockedOutboundHosts=policyGuardrails.blockedSourceHosts.map(x=>x.toLowerCase().replace(/^www\./,""));
 const gaSrc="https://www.googletagmanager.com/gtag/js?id="+ga4Id;
 assert(!read("assets/site.js").includes("Editorial interaction analytics"),"Do not duplicate native measurement with custom instrumentation");
 // Validate EVERY committed and newly generated HTML file, even if intentionally
@@ -941,6 +943,17 @@ for(const filePath of documentPaths){
  for(const match of mediaTags){
   const source=match[0].match(/\b(?:src|srcset)=["']([^"']+)/i);
   if(source&&/^https?:\/\//i.test(source[1]))assert.fail("Externally hosted media is prohibited: "+filePath+" "+source[1]);
+ }
+ const anchors=html.matchAll(/<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>/gi);
+ for(const match of anchors){
+  const href=match[1];
+  if(href.startsWith("mailto:")||href.startsWith("/")||href.startsWith("#"))continue;
+  if(href.startsWith("//"))assert.fail("Protocol-relative external links are prohibited: "+filePath);
+  if(!href.startsWith("https://"))assert.fail("Outbound links must use HTTPS: "+filePath+" "+href);
+  const link=new URL(href),host=link.hostname.toLowerCase().replace(/^www\./,"");
+  assert(!blockedOutboundHosts.some(domain=>host===domain||host.endsWith("."+domain)),"Piracy/file-sharing outbound link: "+host);
+  assert(approvedOutboundHosts.has(host),"Unapproved outbound host; rights review required: "+host);
+  assert(!/\.(?:mkv|mp4|m4v|avi|mov|webm|m3u8|torrent|cbz|cbr|zip|rar)(?:$|[?#])/i.test(link.pathname+link.search+link.hash),"Direct media/archive link prohibited: "+href);
  }
  const count=fragment=>html.split(fragment).length-1;
  assert(!html.includes("adsbygoogle.js"),"AdSense loader must remain disabled in "+filePath);
