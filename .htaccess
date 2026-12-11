@@ -11,6 +11,9 @@ Options -MultiViews
 </IfModule>
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # Old artwork paths resolve to a generic original cover after legacy art is purged.
+  RewriteRule ^assets/editorial-images/[^/]+\.(?:jpg|webp|svg)$ /assets/legacy-cover.png [R=301,L]
+  RewriteRule ^assets/reviews/[^/]+\.(?:jpg|webp)$ /assets/legacy-cover.png [R=301,L]
   # The retired press desk now uses the contact page.
   RewriteRule ^press/?$ /contact/ [R=301,L]
   # Chapter 39 moved from news into the same URL family as all other Boruto chapters.
