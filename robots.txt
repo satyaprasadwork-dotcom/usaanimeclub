@@ -1,6 +1,0 @@
-# USA Anime Club: public editorial content may be crawled.
-User-agent: *
-Allow: /
-
-Sitemap: https://usaanimeclub.com/sitemap.xml
-Sitemap: https://usaanimeclub.com/news-sitemap.xml

@@ -1,7 +1,7 @@
-# Apache / Hostinger static-site defaults
+# Hostinger / Apache static chat-site defaults.
 DirectoryIndex index.html
-ErrorDocument 404 /404.html
 Options -MultiViews
+
 <IfModule mod_headers.c>
   <FilesMatch "\.html$">
     Header set Cache-Control "no-store, max-age=0, must-revalidate"
@@ -9,23 +9,10 @@ Options -MultiViews
     Header set Surrogate-Control "no-store"
   </FilesMatch>
 </IfModule>
+
 <IfModule mod_rewrite.c>
   RewriteEngine On
-  # Old artwork paths resolve to a generic original cover after legacy art is purged.
-  RewriteRule ^assets/editorial-images/[^/]+\.(?:jpg|webp|svg)$ /assets/legacy-cover.png [R=301,L]
-  RewriteRule ^assets/reviews/[^/]+\.(?:jpg|webp)$ /assets/legacy-cover.png [R=301,L]
-  # The retired press desk now uses the contact page.
-  RewriteRule ^press/?$ /contact/ [R=301,L]
-  # Chapter 39 moved from news into the same URL family as all other Boruto chapters.
-  RewriteRule ^news/boruto-two-blue-vortex-chapter-39-release-date-preview-predictions/?$ /reviews/manga/boruto-two-blue-vortex/chapter-39/ [R=301,L]
-  RewriteRule ^(?:scripts|content|node_modules|\.github|\.git)(?:/|$) - [F,L]
-  RewriteRule ^(?:\.env(?:\.[^/]*)?|package(?:-lock)?\.json|README\.md|DEPLOYMENT\.md|\.gitignore)$ - [F,L]
+  RewriteRule ^(?:supabase|work|outputs|\.git|\.github)(?:/|$) - [F,L]
+  RewriteRule ^(?:README\.md|config\.example\.js|serve\.mjs)$ - [F,L]
 </IfModule>
-<IfModule mod_headers.c>
-  <Files "build-info.json">
-    Header set Cache-Control "no-store, max-age=0, must-revalidate"
-    Header set CDN-Cache-Control "no-store"
-    Header set Surrogate-Control "no-store"
-    Header set X-Robots-Tag "noindex"
-  </Files>
-</IfModule>
+
