@@ -1,0 +1,47 @@
+import { copyFile, mkdir, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const outputDirectory = resolve(projectRoot, "dist");
+
+await mkdir(outputDirectory, { recursive: true });
+
+const publicFiles = ["index.html", "styles.css", "app.js", "aws-chat-client.js", "config.js"];
+for (const file of publicFiles.filter(file => file !== "config.js")) {
+  await copyFile(resolve(projectRoot, file), resolve(outputDirectory, file));
+}
+
+const chatApiUrl = process.env.USAA_CHAT_API_URL?.trim() || "";
+const eventsApiId = process.env.USAA_EVENTS_API_ID?.trim() || "";
+const region = process.env.USAA_AWS_REGION?.trim() || "ap-south-1";
+if (Boolean(chatApiUrl) !== Boolean(eventsApiId)) {
+  throw new Error("Set both USAA_CHAT_API_URL and USAA_EVENTS_API_ID, or neither.");
+}
+
+const localConfigPath = resolve(projectRoot, "config.js");
+const outputConfigPath = resolve(outputDirectory, "config.js");
+if (chatApiUrl && eventsApiId) {
+  const publicConfig = { chatApiUrl, eventsApiId, region };
+  await writeFile(outputConfigPath, `window.USAA_CONFIG = ${JSON.stringify(publicConfig)};\n`, "utf8");
+} else {
+  try {
+    await copyFile(localConfigPath, outputConfigPath);
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+    await writeFile(
+      outputConfigPath,
+      'window.USAA_CONFIG = { chatApiUrl: "", eventsApiId: "", region: "ap-south-1" };\n',
+      "utf8"
+    );
+  }
+}
+
+await mkdir(resolve(outputDirectory, "guides"), { recursive: true });
+await copyFile(
+  resolve(projectRoot, "guides", "index.html"),
+  resolve(outputDirectory, "guides", "index.html")
+);
+
+console.log(`Amplify static output ready: ${outputDirectory}`);
+

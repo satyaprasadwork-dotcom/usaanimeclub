@@ -1,0 +1,12 @@
+{
+  "name": "usaanimeclub",
+  "deploy": {
+    "build": "node scripts/build-amplify.mjs",
+    "output_directory": "dist"
+  },
+  "env": {
+    "preview": {},
+    "production": {}
+  }
+}
+

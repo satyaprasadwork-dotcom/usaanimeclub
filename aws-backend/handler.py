@@ -1,0 +1,628 @@
+import base64
+import hashlib
+import hmac
+import json
+import logging
+import os
+import re
+import secrets
+import time
+import uuid
+from datetime import datetime, timezone
+from urllib.parse import unquote, urlparse
+
+import boto3
+from boto3.dynamodb.conditions import Key
+from botocore.auth import SigV4Auth
+from botocore.awsrequest import AWSRequest
+
+log = logging.getLogger()
+log.setLevel(logging.INFO)
+
+ddb = boto3.resource("dynamodb")
+table = ddb.Table(os.environ["CHAT_TABLE"])
+s3 = boto3.client("s3")
+session_secret = None
+MESSAGE_TTL = 12 * 60 * 60
+PRESENCE_TTL = 90
+ALLOWED_MEDIA = {"image/png", "image/jpeg", "image/webp", "image/gif"}
+NAME_PARTS = [
+    "Aki", "Akira", "Anzu", "Chibi", "Hana", "Hikari", "Hoshi", "Kaiju",
+    "Kitsune", "Kumo", "Mochi", "Neko", "Onigiri", "Pocky", "Ramen",
+    "Sakura", "Senpai", "Shinobi", "Sora", "Tenshi", "Yuki", "Zoro"
+]
+
+
+class ChatError(Exception):
+    def __init__(self, message, status=400):
+        self.message = message
+        self.status = status
+
+
+def response(status, body=None):
+    return {
+        "statusCode": status,
+        "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "access-control-allow-origin": "*",
+            "access-control-allow-headers": "authorization,content-type",
+            "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS"
+        },
+        "body": "" if body is None else json.dumps(body, separators=(",", ":"), default=str)
+    }
+
+
+def get_secret():
+    global session_secret
+    if session_secret is None:
+        value = boto3.client("secretsmanager").get_secret_value(
+            SecretId=os.environ["SESSION_SECRET_ARN"]
+        )["SecretString"]
+        session_secret = value.encode("utf-8")
+    return session_secret
+
+
+def issue_token(user_id):
+    stamp = str(int(time.time()))
+    raw = f"{user_id}.{stamp}"
+    signature = hmac.new(get_secret(), raw.encode(), hashlib.sha256).hexdigest()
+    return f"{raw}.{signature}"
+
+
+def token_user(token):
+    try:
+        user_id, stamp, signature = token.split(".", 2)
+        raw = f"{user_id}.{stamp}"
+        expected = hmac.new(get_secret(), raw.encode(), hashlib.sha256).hexdigest()
+        age = int(time.time()) - int(stamp)
+        if not hmac.compare_digest(signature, expected) or age < 0 or age > 60 * 60 * 24 * 365:
+            return None
+        uuid.UUID(user_id)
+        return user_id
+    except Exception:
+        return None
+
+
+def app_user(event):
+    headers = event.get("headers") or {}
+    token = headers.get("authorization") or headers.get("Authorization") or ""
+    user_id = token_user(token.removeprefix("Bearer ").strip())
+    if not user_id:
+        raise ChatError("Your chat session expired. Refresh the page to reconnect.", 401)
+    return user_id
+
+
+def room_item(room_id):
+    result = table.get_item(Key={"pk": f"ROOM#{room_id}", "sk": "META"})
+    return result.get("Item")
+
+
+def member_item(room_id, user_id):
+    return table.get_item(Key={"pk": f"ROOM#{room_id}", "sk": f"MEMBER#{user_id}"}).get("Item")
+
+
+def require_member(room_id, user_id):
+    if not room_item(room_id) or not member_item(room_id, user_id):
+        raise ChatError("You are not a member of that group.", 403)
+
+
+def profile_item(user_id):
+    return table.get_item(Key={"pk": f"USER#{user_id}", "sk": "PROFILE"}).get("Item")
+
+
+def require_profile(user_id):
+    profile = profile_item(user_id)
+    if not profile:
+        raise ChatError("Choose a display name before chatting.", 403)
+    return profile
+
+
+def ensure_global_room():
+    now = datetime.now(timezone.utc).isoformat()
+    try:
+        table.put_item(
+            Item={
+                "pk": "ROOM#global", "sk": "META", "gsi1pk": "ROOMS",
+                "gsi1sk": "0000-01-01T00:00:00+00:00", "entity": "room",
+                "id": "global", "slug": "global", "name": "Global Chat",
+                "description": "The big anime lounge. Everyone is welcome.",
+                "topic": "Anime", "visibility": "public", "created_by": "system",
+                "created_at": now, "is_main": True
+            },
+            ConditionExpression="attribute_not_exists(pk)"
+        )
+    except Exception as exc:
+        if "ConditionalCheckFailed" not in str(exc):
+            raise
+
+
+def query_all_rooms():
+    items, start = [], None
+    while True:
+        args = {
+            "IndexName": "ByGroup",
+            "KeyConditionExpression": Key("gsi1pk").eq("ROOMS"),
+            "ScanIndexForward": True
+        }
+        if start:
+            args["ExclusiveStartKey"] = start
+        result = table.query(**args)
+        items.extend(result.get("Items", []))
+        start = result.get("LastEvaluatedKey")
+        if not start:
+            return items
+
+
+def query_user_memberships(user_id):
+    items, start = [], None
+    while True:
+        args = {
+            "IndexName": "ByGroup",
+            "KeyConditionExpression": Key("gsi1pk").eq(f"USER#{user_id}")
+        }
+        if start:
+            args["ExclusiveStartKey"] = start
+        result = table.query(**args)
+        items.extend(result.get("Items", []))
+        start = result.get("LastEvaluatedKey")
+        if not start:
+            return items
+
+
+def list_rooms(user_id):
+    ensure_global_room()
+    memberships = query_user_memberships(user_id)
+    joined = {item["room_id"] for item in memberships}
+    rooms = query_all_rooms()
+    for room in rooms:
+        room["isMember"] = room["id"] == "global" or room["id"] in joined
+        room["created_by"] = room.get("created_by", "")
+        room["online"] = online_count(room["id"])
+    return sorted(
+        [r for r in rooms if r.get("visibility") == "public" or r["isMember"]],
+        key=lambda r: (not r.get("is_main", False), r.get("created_at", ""))
+    )
+
+
+def create_membership(room_id, user_id, role="member"):
+    now = datetime.now(timezone.utc).isoformat()
+    try:
+        table.put_item(
+            Item={
+                "pk": f"ROOM#{room_id}", "sk": f"MEMBER#{user_id}",
+                "gsi1pk": f"USER#{user_id}", "gsi1sk": f"ROOM#{room_id}",
+                "entity": "membership", "room_id": room_id, "user_id": user_id,
+                "role": role, "joined_at": now
+            },
+            ConditionExpression="attribute_not_exists(pk)"
+        )
+    except Exception as exc:
+        if "ConditionalCheckFailed" not in str(exc):
+            raise
+
+
+def room_membership_count(user_id):
+    return sum(1 for item in query_user_memberships(user_id) if item.get("room_id") != "global")
+
+
+def new_room_id():
+    return uuid.uuid4().hex[:12]
+
+
+def create_room(user_id, data):
+    require_profile(user_id)
+    name = " ".join(str(data.get("name", "")).strip().split())
+    description = " ".join(str(data.get("description", "")).strip().split())
+    topic = " ".join(str(data.get("topic", "")).strip().split())
+    visibility = data.get("visibility")
+    if len(name) < 3 or len(name) > 48 or len(topic) < 2 or len(topic) > 48:
+        raise ChatError("Add a group name (3–48 characters) and topic (2–48 characters).")
+    if visibility not in ("public", "private"):
+        raise ChatError("Choose public or private for this group.")
+    if room_membership_count(user_id) >= 5:
+        raise ChatError("You have reached the five group limit.", 429)
+    room_id = new_room_id()
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:30] or "anime-room"
+    now = datetime.now(timezone.utc).isoformat()
+    room = {
+        "pk": f"ROOM#{room_id}", "sk": "META", "gsi1pk": "ROOMS",
+        "gsi1sk": now, "entity": "room", "id": room_id, "slug": slug,
+        "name": name, "description": description[:180], "topic": topic,
+        "visibility": visibility, "created_by": user_id, "created_at": now,
+        "is_main": False
+    }
+    table.put_item(Item=room)
+    create_membership(room_id, user_id, "owner")
+    invite = create_invite(room_id, user_id) if visibility == "private" else None
+    return {"id": room_id, "slug": slug, "invite_code": invite}
+
+
+def create_invite(room_id, user_id):
+    require_member(room_id, user_id)
+    code = secrets.token_urlsafe(12).replace("-", "A").replace("_", "B")
+    now = int(time.time())
+    table.put_item(Item={
+        "pk": f"INVITE#{code}", "sk": "META", "entity": "invite",
+        "room_id": room_id, "created_by": user_id, "uses": 0,
+        "max_uses": 50, "created_at": now, "expires_at": now + 7 * 24 * 3600
+    })
+    return code
+
+
+def join_private(user_id, code):
+    invite = table.get_item(Key={"pk": f"INVITE#{code}", "sk": "META"}).get("Item")
+    if not invite or invite.get("expires_at", 0) <= int(time.time()) or invite.get("uses", 0) >= invite.get("max_uses", 0):
+        raise ChatError("That invite is expired or not valid.", 404)
+    room_id = invite["room_id"]
+    room = room_item(room_id)
+    if not room:
+        raise ChatError("That group no longer exists.", 404)
+    if not member_item(room_id, user_id):
+        table.update_item(
+            Key={"pk": f"INVITE#{code}", "sk": "META"},
+            UpdateExpression="ADD uses :one",
+            ConditionExpression="uses < max_uses AND expires_at > :now",
+            ExpressionAttributeValues={":one": 1, ":now": int(time.time())}
+        )
+        create_membership(room_id, user_id)
+    return {"room_id": room_id}
+
+
+def clean_message(item):
+    reactions = {}
+    for reaction in table.query(
+        KeyConditionExpression=Key("pk").eq(f"MESSAGE#{item['id']}") & Key("sk").begins_with("REACTION#")
+    ).get("Items", []):
+        emoji = reaction["emoji"]
+        reactions[emoji] = reactions.get(emoji, 0) + 1
+    return {
+        "id": item["id"], "room_id": item["room_id"], "user_id": item["user_id"],
+        "display_name": item["display_name"], "body": item.get("body", ""),
+        "is_spoiler": bool(item.get("is_spoiler")), "media_path": item.get("media_path"),
+        "media_kind": item.get("media_kind"), "reactions": reactions,
+        "created_at": item["created_at"]
+    }
+
+
+def message_item_by_id(message_id):
+    result = table.query(
+        IndexName="ByMessage",
+        KeyConditionExpression=Key("gsi2pk").eq(f"MESSAGE#{message_id}")
+    )
+    item = (result.get("Items") or [None])[0]
+    if item and item.get("expires_at", 0) <= int(time.time()):
+        return None
+    return item
+
+
+def list_messages(room_id, user_id, before=None, limit=50):
+    require_member(room_id, user_id)
+    cutoff = datetime.fromtimestamp(time.time() - MESSAGE_TTL, timezone.utc).isoformat()
+    low, high = f"MSG#{cutoff}", "MSG#~"
+    if before:
+        high = f"MSG#{before}#"
+    result = table.query(
+        KeyConditionExpression=Key("pk").eq(f"ROOM#{room_id}") & Key("sk").between(low, high),
+        ScanIndexForward=False, Limit=min(max(int(limit), 1), 50)
+    )
+    rows = [clean_message(item) for item in result.get("Items", []) if item.get("expires_at", 0) > int(time.time())]
+    rows.reverse()
+    return {"messages": rows, "hasMore": len(rows) == min(max(int(limit), 1), 50)}
+
+
+def publish_event(room_id, message):
+    endpoint = f"https://{os.environ['EVENTS_API_ID']}.appsync-api.{os.environ['AWS_REGION']}.amazonaws.com/event"
+    body = json.dumps({"channel": f"/chat/{room_id}", "events": [json.dumps(message, separators=(",", ":"))]})
+    req = AWSRequest(method="POST", url=endpoint, data=body, headers={"content-type": "application/json"})
+    credentials = boto3.Session().get_credentials().get_frozen_credentials()
+    SigV4Auth(credentials, "appsync", os.environ["AWS_REGION"]).add_auth(req)
+    import urllib.request
+    request = urllib.request.Request(endpoint, data=body.encode(), headers=dict(req.headers), method="POST")
+    with urllib.request.urlopen(request, timeout=5) as result:
+        if result.status >= 300:
+            raise RuntimeError("AppSync event publish failed")
+
+
+def send_message(room_id, user_id, data):
+    require_member(room_id, user_id)
+    profile = require_profile(user_id)
+    body = str(data.get("body", "")).strip()
+    media_path = data.get("media_path")
+    media_kind = data.get("media_kind")
+    if len(body) > 500 or (not body and not media_path):
+        raise ChatError("Messages must be 1–500 characters or include an attachment.")
+    if media_path and not str(media_path).startswith(f"{room_id}/{user_id}/"):
+        raise ChatError("That attachment does not belong to your account.", 403)
+    now_seconds = int(time.time())
+    try:
+        table.update_item(
+            Key={"pk": f"USER#{user_id}", "sk": "PROFILE"},
+            UpdateExpression="SET last_message_at = :now",
+            ConditionExpression="attribute_not_exists(last_message_at) OR last_message_at <= :min",
+            ExpressionAttributeValues={":now": now_seconds, ":min": now_seconds - 1}
+        )
+    except Exception as exc:
+        if "ConditionalCheckFailed" in str(exc):
+            raise ChatError("Slow down a sec — let the room catch up.", 429)
+        raise
+    created = datetime.now(timezone.utc).isoformat()
+    message_id = uuid.uuid4().hex
+    item = {
+        "pk": f"ROOM#{room_id}", "sk": f"MSG#{created}#{message_id}",
+        "gsi2pk": f"MESSAGE#{message_id}", "gsi2sk": f"ROOM#{room_id}",
+        "entity": "message", "id": message_id, "room_id": room_id,
+        "user_id": user_id, "display_name": profile["display_name"],
+        "body": body, "is_spoiler": bool(data.get("is_spoiler")),
+        "media_path": media_path, "media_kind": media_kind,
+        "created_at": created, "expires_at": now_seconds + MESSAGE_TTL
+    }
+    table.put_item(Item=item)
+    if media_path:
+        table.update_item(
+            Key={"pk": f"MEDIA#{media_path}", "sk": "META"},
+            UpdateExpression="SET expires_at = :expires, message_id = :id, #entity = :entity",
+            ExpressionAttributeNames={"#entity": "entity"},
+            ExpressionAttributeValues={":expires": now_seconds + MESSAGE_TTL, ":id": message_id, ":entity": "media"}
+        )
+    message = clean_message(item)
+    try:
+        publish_event(room_id, message)
+    except Exception:
+        log.exception("Saved message, but realtime publication failed")
+    return message
+
+
+def toggle_reaction(message_id, user_id, emoji):
+    if len(emoji) > 12:
+        raise ChatError("That reaction is not supported.")
+    message = message_item_by_id(message_id)
+    if not message:
+        raise ChatError("That message has expired or was removed.", 404)
+    require_member(message["room_id"], user_id)
+    key = {"pk": f"MESSAGE#{message_id}", "sk": f"REACTION#{user_id}#{emoji}"}
+    existing = table.get_item(Key=key).get("Item")
+    if existing:
+        table.delete_item(Key=key)
+    else:
+        table.put_item(Item={**key, "entity": "reaction", "emoji": emoji, "user_id": user_id})
+    updated = message_item_by_id(message_id)
+    message = clean_message(updated)
+    try:
+        publish_event(message["room_id"], {
+            "type": "reaction", "id": message_id, "reactions": message["reactions"]
+        })
+    except Exception:
+        log.exception("Saved reaction, but realtime publication failed")
+    return message["reactions"]
+
+
+def online_count(room_id):
+    now = int(time.time())
+    rows = table.query(
+        KeyConditionExpression=Key("pk").eq(f"PRESENCE#{room_id}")
+    ).get("Items", [])
+    return sum(1 for row in rows if row.get("expires_at", 0) > now)
+
+
+def handle_api(event):
+    method = event.get("requestContext", {}).get("http", {}).get("method", "GET").upper()
+    path = unquote(event.get("rawPath", "/"))
+    if method == "OPTIONS":
+        return response(204)
+    body = {}
+    if event.get("body"):
+        try:
+            body = json.loads(event["body"])
+        except Exception:
+            raise ChatError("That request could not be read.")
+    if path == "/api/session" and method in ("GET", "POST"):
+        user_id = str(uuid.uuid4())
+        ensure_global_room()
+        create_membership("global", user_id)
+        return response(200, {"user_id": user_id, "token": issue_token(user_id)})
+    user_id = app_user(event)
+    if path == "/api/profile/suggestions" and method == "GET":
+        suggestions = []
+        while len(suggestions) < 3:
+            name = f"{secrets.choice(NAME_PARTS)}-{secrets.randbelow(9000) + 1000}"
+            try:
+                table.put_item(
+                    Item={"pk": f"NAME#{name.lower()}", "sk": "CLAIM", "user_id": "suggestion"},
+                    ConditionExpression="attribute_not_exists(pk)"
+                )
+                table.delete_item(Key={"pk": f"NAME#{name.lower()}", "sk": "CLAIM"})
+                suggestions.append(name)
+            except Exception:
+                continue
+        return response(200, {"suggestions": suggestions})
+    if path == "/api/profile" and method == "GET":
+        profile = profile_item(user_id)
+        return response(200, {"profile": profile and {"id": user_id, "display_name": profile["display_name"]}})
+    if path == "/api/profile" and method == "PUT":
+        name = " ".join(str(body.get("display_name", "")).strip().split())
+        if not re.fullmatch(r"[\w \-]{3,24}", name, flags=re.UNICODE):
+            raise ChatError("Use 3–24 letters, numbers, spaces, _ or -.")
+        normalized = name.casefold()
+        old = profile_item(user_id)
+        try:
+            table.put_item(
+                Item={"pk": f"NAME#{normalized}", "sk": "CLAIM", "user_id": user_id},
+                ConditionExpression="attribute_not_exists(pk) OR user_id = :user",
+                ExpressionAttributeValues={":user": user_id}
+            )
+        except Exception:
+            raise ChatError("That name is taken.", 409)
+        table.put_item(Item={
+            "pk": f"USER#{user_id}", "sk": "PROFILE", "entity": "profile",
+            "user_id": user_id, "display_name": name
+        })
+        if old and old.get("display_name", "").casefold() != normalized:
+            table.delete_item(Key={"pk": f"NAME#{old['display_name'].casefold()}", "sk": "CLAIM"})
+        return response(200, {"profile": {"id": user_id, "display_name": name}})
+    if path == "/api/rooms" and method == "GET":
+        return response(200, {"rooms": list_rooms(user_id)})
+    if path == "/api/rooms" and method == "POST":
+        return response(201, create_room(user_id, body))
+    if path == "/api/rooms/members" and method == "GET":
+        memberships = query_user_memberships(user_id)
+        return response(200, {"memberships": [{"room_id": item["room_id"]} for item in memberships]})
+    match = re.fullmatch(r"/api/rooms/([^/]+)/join", path)
+    if match and method == "POST":
+        room_id = match.group(1)
+        room = room_item(room_id)
+        if not room or room.get("visibility") != "public":
+            raise ChatError("That public group could not be found.", 404)
+        create_membership(room_id, user_id)
+        return response(200, {"room_id": room_id})
+    match = re.fullmatch(r"/api/rooms/([^/]+)/invites", path)
+    if match and method == "POST":
+        code = create_invite(match.group(1), user_id)
+        return response(200, {"invite_code": code})
+    if path == "/api/invites/join" and method == "POST":
+        return response(200, join_private(user_id, str(body.get("invite_code", "")).strip()))
+    match = re.fullmatch(r"/api/rooms/([^/]+)/messages", path)
+    if match and method == "GET":
+        from urllib.parse import parse_qs
+        query = parse_qs(event.get("rawQueryString", ""))
+        before = (query.get("before") or [None])[0]
+        limit = (query.get("limit") or ["50"])[0]
+        return response(200, list_messages(match.group(1), user_id, before, limit))
+    if match and method == "POST":
+        return response(201, {"message": send_message(match.group(1), user_id, body)})
+    match = re.fullmatch(r"/api/messages/([^/]+)/reactions", path)
+    if match and method == "POST":
+        reactions = toggle_reaction(match.group(1), user_id, str(body.get("emoji", "")))
+        return response(200, {"reactions": reactions})
+    match = re.fullmatch(r"/api/messages/([^/]+)/report", path)
+    if match and method == "POST":
+        message = message_item_by_id(match.group(1))
+        if not message:
+            raise ChatError("That message has expired or was removed.", 404)
+        require_member(message["room_id"], user_id)
+        report_id = uuid.uuid4().hex
+        table.put_item(Item={
+            "pk": f"REPORT#{report_id}", "sk": "META", "entity": "report",
+            "message_id": match.group(1), "user_id": user_id,
+            "reason": str(body.get("reason", "Community report"))[:120],
+            "created_at": datetime.now(timezone.utc).isoformat()
+        })
+        return response(201, {"ok": True})
+    match = re.fullmatch(r"/api/rooms/([^/]+)/online", path)
+    if match and method == "GET":
+        require_member(match.group(1), user_id)
+        return response(200, {"online": online_count(match.group(1))})
+    match = re.fullmatch(r"/api/rooms/([^/]+)/presence", path)
+    if match and method == "PUT":
+        room_id = match.group(1)
+        require_member(room_id, user_id)
+        profile = require_profile(user_id)
+        now = int(time.time())
+        table.put_item(Item={
+            "pk": f"PRESENCE#{room_id}", "sk": f"USER#{user_id}",
+            "entity": "presence", "user_id": user_id,
+            "display_name": profile["display_name"], "expires_at": now + PRESENCE_TTL
+        })
+        return response(200, {"online": online_count(room_id)})
+    if path == "/api/media/upload" and method == "POST":
+        path_key = str(body.get("path", ""))
+        content_type = str(body.get("content_type", ""))
+        if content_type not in ALLOWED_MEDIA or not path_key.startswith(f"{body.get('room_id')}/{user_id}/"):
+            raise ChatError("That attachment is not allowed.", 400)
+        if int(body.get("size", 0)) > 6 * 1024 * 1024:
+            raise ChatError("Images and GIFs must be 6 MB or smaller.", 413)
+        require_member(str(body["room_id"]), user_id)
+        url = s3.generate_presigned_url(
+            "put_object", Params={
+                "Bucket": os.environ["MEDIA_BUCKET"], "Key": path_key,
+                "ContentType": content_type
+            }, ExpiresIn=120
+        )
+        table.put_item(Item={
+            "pk": f"MEDIA#{path_key}", "sk": "META", "entity": "media",
+            "path": path_key, "user_id": user_id, "room_id": body["room_id"],
+            "expires_at": int(time.time()) + MESSAGE_TTL
+        })
+        return response(200, {"upload_url": url})
+    if path == "/api/media/download" and method == "GET":
+        from urllib.parse import parse_qs
+        key = (parse_qs(event.get("rawQueryString", "")).get("path") or [""])[0]
+        room_id = key.split("/", 1)[0]
+        require_member(room_id, user_id)
+        url = s3.generate_presigned_url(
+            "get_object", Params={"Bucket": os.environ["MEDIA_BUCKET"], "Key": key},
+            ExpiresIn=120
+        )
+        return response(200, {"download_url": url})
+    if path == "/api/media/remove" and method == "POST":
+        key = str(body.get("path", ""))
+        room_id = key.split("/", 1)[0]
+        require_member(room_id, user_id)
+        if not key.startswith(f"{room_id}/{user_id}/"):
+            raise ChatError("That attachment does not belong to your account.", 403)
+        s3.delete_object(Bucket=os.environ["MEDIA_BUCKET"], Key=key)
+        return response(200, {"ok": True})
+    raise ChatError("Route not found.", 404)
+
+
+def lambda_authorizer(event):
+    context = event.get("requestContext", {})
+    user_id = token_user(event.get("authorizationToken", ""))
+    if not user_id:
+        return {"isAuthorized": False}
+    operation = context.get("operation", "")
+    channel = context.get("channel", "")
+    if operation == "EVENT_SUBSCRIBE":
+        parts = str(channel).strip("/").split("/")
+        if len(parts) < 2 or parts[0] != "chat":
+            return {"isAuthorized": False}
+        room_id = parts[1]
+        if not room_item(room_id) or not member_item(room_id, user_id):
+            return {"isAuthorized": False}
+    return {"isAuthorized": True, "resolverContext": {"userId": user_id}}
+
+
+def purge_expired():
+    now = int(time.time())
+    scan_args = {
+        "FilterExpression": "expires_at <= :now AND (entity = :message OR entity = :media)",
+        "ExpressionAttributeValues": {":now": now, ":message": "message", ":media": "media"},
+        "ProjectionExpression": "pk, sk, entity, id, media_path, path"
+    }
+    deleted_messages = 0
+    while True:
+        page = table.scan(**scan_args)
+        for item in page.get("Items", []):
+            if item.get("entity") == "message":
+                media_path = item.get("media_path")
+                if media_path:
+                    s3.delete_object(Bucket=os.environ["MEDIA_BUCKET"], Key=media_path)
+                    table.delete_item(Key={"pk": f"MEDIA#{media_path}", "sk": "META"})
+                for reaction in table.query(
+                    KeyConditionExpression=Key("pk").eq(f"MESSAGE#{item['id']}") & Key("sk").begins_with("REACTION#")
+                ).get("Items", []):
+                    table.delete_item(Key={"pk": reaction["pk"], "sk": reaction["sk"]})
+                deleted_messages += 1
+            elif item.get("entity") == "media":
+                s3.delete_object(Bucket=os.environ["MEDIA_BUCKET"], Key=item["path"])
+            table.delete_item(Key={"pk": item["pk"], "sk": item["sk"]})
+        start = page.get("LastEvaluatedKey")
+        if not start:
+            break
+        scan_args["ExclusiveStartKey"] = start
+    return deleted_messages
+
+
+def lambda_handler(event, context):
+    if event.get("source") == "aws.events":
+        return {"deletedMessages": purge_expired()}
+    if "authorizationToken" in event and "requestContext" in event:
+        return lambda_authorizer(event)
+    try:
+        return handle_api(event)
+    except ChatError as exc:
+        return response(exc.status, {"error": exc.message})
+    except Exception:
+        log.exception("Chat API request failed")
+        return response(500, {"error": "The chat service had a problem. Try again."})
+
