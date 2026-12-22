@@ -1,7 +1,5 @@
 config.js
-dist/
 work/
 .amplify/
 .secrets/
 amplify.local.json
-
