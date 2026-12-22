@@ -2,43 +2,14 @@
   "use strict";
 
   const TWELVE_HOURS = 12 * 60 * 60 * 1000;
-  const STORE_KEY = "usaa-club-demo-v1";
   const palettes = ["#ffd6da", "#d6ebff", "#d9f5ea", "#ffe9c9", "#eadbff", "#d4f3f4"];
-  const seedRooms = [
-    { id: "global", slug: "global", name: "Global chat", emoji: "🌸", topic: "Everything anime", visibility: "public", description: "All anime. All eras. Come as you are.", online: 128, color: "#ffe1ed", isMain: true },
-    { id: "frieren", slug: "frieren-after-hours", name: "Frieren after hours", emoji: "🌙", topic: "Frieren theories", visibility: "public", description: "A quiet little group for long journeys and big feelings.", online: 53, color: "#e8e2ff", isCustom: true, isMember: true },
-    { id: "shonen", slug: "shonen-hype", name: "Shonen hype club", emoji: "⚡", topic: "Shonen anime", visibility: "public", description: "Training arcs, rivalries, and all-time great moments.", online: 67, color: "#ffead7", isCustom: true, isMember: true },
-    { id: "late-night", slug: "late-night-niche", name: "Late-night niche anime", emoji: "🛸", topic: "Hidden gems", visibility: "public", description: "For shows you love recommending one person at a time.", online: 22, color: "#def3e9", isCustom: true, isMember: true }
-  ];
-
-  const seedMessages = {
-    global: [
-      { id: "g1", display_name: "MoonlitMochi", body: "the best anime opening is the one you never skip even after 8 years. no debate ✨", created_at: ago(34), reactions: { "✨": 5, "💜": 2 }, badge: "REGULAR" },
-      { id: "g2", display_name: "pixel_senpai", body: "currently building a watchlist that is somehow 90% shows people say will emotionally destroy me", created_at: ago(29), reactions: { "😭": 3 }, badge: "" },
-      { id: "g3", display_name: "TinyTangerine", body: "@MoonlitMochi this is how they get you. next thing you know you're rewatching the whole series", created_at: ago(24), reactions: { "🤝": 2 }, badge: "" },
-      { id: "g4", display_name: "CometKitsune", body: "just made a group for Frieren theories if anyone wants to chat 🌸", created_at: ago(18), reactions: { "👀": 4, "✨": 1 }, badge: "GROUP HOST" },
-      { id: "g5", display_name: "NoriAndChill", body: "tiny reminder: please use spoiler tags for fresh episodes so everyone can enjoy at their own pace 💌", created_at: ago(13), reactions: { "💜": 6 }, badge: "MOD" },
-      { id: "g6", display_name: "MapleMoon", body: "what's a comfort anime you can put on literally any day? mine changes every season lol", created_at: ago(8), reactions: { "🍵": 2 }, badge: "" },
-      { id: "g7", display_name: "sora_skies", body: "the cozy slice-of-life corner is where i go to feel like my brain has a soft blanket", created_at: ago(3), reactions: { "☁️": 3 }, badge: "" }
-    ],
-    frieren: [
-      { id: "f1", display_name: "quietspell", body: "no spoilers, just here to say the little details in this story are so thoughtful 🌙", created_at: ago(21), reactions: { "🌙": 5 }, badge: "" }
-    ],
-    shonen: [
-      { id: "s1", display_name: "powerup_arc", body: "best training arc that actually changed the character? go go go ⚡", created_at: ago(31), reactions: { "⚡": 3 }, badge: "" }
-    ],
-    "late-night": [
-      { id: "l1", display_name: "deepcut_dreamer", body: "drop a hidden gem that deserves way more love", created_at: ago(11), reactions: { "💎": 2 }, badge: "" }
-    ]
-  };
 
   const state = {
-    rooms: seedRooms.map(room => ({ ...room })),
+    rooms: [],
     messages: {},
     user: null,
     sb: null,
-    mode: "demo",
-    activeRoomId: "global",
+    activeRoomId: null,
     activeChannels: [],
     showInfo: false,
     spoiler: false,
@@ -65,22 +36,11 @@
     attachInput: $("#attachInput"), gifInput: $("#gifInput"), attachmentPreview: $("#attachmentPreview"), attachmentThumb: $("#attachmentThumb"), attachmentLabel: $("#attachmentLabel"), emojiPicker: $("#emojiPicker")
   };
 
-  function ago(minutes) { return new Date(Date.now() - minutes * 60 * 1000).toISOString(); }
-  function clone(value) { return JSON.parse(JSON.stringify(value)); }
   function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]); }
   function formatTime(value) { return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(value)); }
-  function currentRoom() { return state.rooms.find(room => String(room.id) === String(state.activeRoomId)) || state.rooms[0]; }
+  function currentRoom() { return state.rooms.find(room => String(room.id) === String(state.activeRoomId)) || null; }
   function activeMessages() { return (state.messages[state.activeRoomId] || []).filter(message => Date.now() - new Date(message.created_at).getTime() < TWELVE_HOURS); }
-  function localState() {
-    try { return JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); } catch { return {}; }
-  }
-  function saveLocal() {
-    if (state.mode !== "demo") return;
-    const messages = {};
-    for (const [roomId, rows] of Object.entries(state.messages)) messages[roomId] = rows.filter(row => Date.now() - new Date(row.created_at).getTime() < TWELVE_HOURS);
-    localStorage.setItem(STORE_KEY, JSON.stringify({ displayName: state.user?.display_name || "", customRooms: state.rooms.filter(room => room.isCustom), messages, roomInvites: state.roomInvites }));
-  }
-  function setModeBadge(text, kind) {
+  function setConnectionBadge(text, kind) {
     if (!els.connectionBadge) return;
     els.connectionBadge.textContent = text;
     els.connectionBadge.className = `connection-pill ${kind || ""}`;
@@ -91,27 +51,29 @@
     clearTimeout(state.toastTimer);
     state.toastTimer = setTimeout(() => els.toast.classList.remove("show"), 2600);
   }
-  function makeNameSuggestions() {
-    const first = ["Sunny", "Moonlit", "Tiny", "Velvet", "Pixel", "Mochi", "Dreamy", "Cosmic", "Mellow", "Lucky", "Cherry", "Cloudy", "Little", "Sleepy", "Starry", "Nori"];
-    const second = ["Kitsune", "Senpai", "Comet", "Tangerine", "Panda", "Miso", "Ramen", "Sakura", "Sprite", "Otaku", "Neko", "Raccoon", "Koi", "Onigiri", "Boba", "Moon"];
-    const choices = new Set();
-    while (choices.size < 3) choices.add(`${first[Math.floor(Math.random() * first.length)]}${second[Math.floor(Math.random() * second.length)]}${Math.floor(10000 + Math.random() * 90000)}`);
-    state.nameChoices = [...choices];
-    paintNameSuggestions();
+  function showConnectionState(title, detail) {
+    els.messages.innerHTML = `<div class="service-state" role="status"><span class="service-state-mark">!</span><div><strong>${escapeHtml(title)}</strong><p>${escapeHtml(detail)}</p></div></div>`;
+    disableChatControls();
+  }
+  function disableChatControls() {
+    document.querySelectorAll("#messageForm button, #messageInput, #addRoom, #directoryCreate, #joinGroup, #shareRoom, #profileButton").forEach(control => { control.disabled = true; });
+  }
+  function enableChatControls() {
+    document.querySelectorAll("#messageForm button, #messageInput, #addRoom, #directoryCreate, #joinGroup, #shareRoom, #profileButton").forEach(control => { control.disabled = false; });
   }
   function paintNameSuggestions() {
     els.nameSuggestions.innerHTML = state.nameChoices.map(name => `<button class="name-pick" type="button" data-name="${escapeHtml(name)}">${escapeHtml(name)}</button>`).join("");
   }
   async function renderNameSuggestions() {
-    makeNameSuggestions();
+    if (!state.sb) return;
     els.nameInput.value = "";
     els.nameError.textContent = "";
-    if (state.mode === "live" && state.sb) {
-      const { data, error } = await state.sb.rpc("suggest_display_names");
-      if (!error && Array.isArray(data) && data.length === 3) { state.nameChoices = data; paintNameSuggestions(); }
-    }
+    const { data, error } = await state.sb.rpc("suggest_display_names");
+    state.nameChoices = !error && Array.isArray(data) ? data : [];
+    paintNameSuggestions();
+    if (!state.nameChoices.length) els.nameError.textContent = "Name suggestions are temporarily unavailable. You can still enter your own name.";
   }
-  function setUser(name, id = "guest") {
+  function setUser(name, id) {
     state.user = { id, display_name: name, color: palettes[Math.abs(hash(name)) % palettes.length] };
     $("#profileName").textContent = name;
     $("#profileAvatar").textContent = name.trim().charAt(0).toUpperCase() || "?";
@@ -128,13 +90,25 @@
 
   function renderRoomHeader() {
     const room = currentRoom();
+    if (!room) {
+      els.roomTitle.textContent = "Global Chat";
+      els.roomDescription.textContent = "Connect to join the live conversation.";
+      els.roomEmoji.textContent = "#";
+      els.roomEyebrow.textContent = "GLOBAL CHAT";
+      els.crumbRoom.textContent = "Global Chat";
+      els.heroOnline.textContent = "0";
+      els.topOnline.textContent = "0";
+      renderRoomList();
+      renderSuggestedRooms();
+      return;
+    }
     els.roomTitle.textContent = room.name;
     els.roomDescription.textContent = room.description || "A little space for the things you love.";
     els.roomEmoji.textContent = room.isMain || room.id === "global" ? "#" : (room.name.trim().charAt(0).toUpperCase() || "#");
     els.roomEmoji.style.setProperty("--room-color", room.color || "#ffe1ed");
     els.crumbRoom.textContent = room.name;
     els.roomEyebrow.textContent = room.isMain || room.id === "global" ? "GLOBAL CHAT" : (room.topic || "GROUP CHAT").toUpperCase();
-    const online = room.online || 1;
+    const online = room.online ?? 0;
     els.heroOnline.textContent = online;
     els.topOnline.textContent = online;
     els.roomPrivacy.textContent = room.visibility === "private" ? "Private" : "Public";
@@ -151,11 +125,9 @@
       content = `<div class="spoiler-card"><strong>Spoiler hidden</strong><button type="button" data-reveal="${escapeHtml(message.id)}">Show</button></div>`;
     } else {
       const safeBody = escapeHtml(message.body || "").replace(/\n/g, "<br>").replace(/(@[\w-]+)/g, '<span class="mention">$1</span>');
-      const media = message.media_data_url
-        ? `<figure class="message-media ${message.media_kind === "gif" ? "is-gif" : ""}"><img src="${escapeHtml(message.media_data_url)}" alt="${message.media_kind === "gif" ? "Shared GIF" : "Shared image"}" loading="lazy" /></figure>`
-        : message.media_path
-          ? `<figure class="message-media ${message.media_kind === "gif" ? "is-gif" : ""}"><img data-media-path="${escapeHtml(message.media_path)}" alt="${message.media_kind === "gif" ? "Shared GIF" : "Shared image"}" loading="lazy" /></figure>`
-          : "";
+      const media = message.media_path
+        ? `<figure class="message-media ${message.media_kind === "gif" ? "is-gif" : ""}"><img data-media-path="${escapeHtml(message.media_path)}" alt="${message.media_kind === "gif" ? "Shared GIF" : "Shared image"}" loading="lazy" /></figure>`
+        : "";
       content = `${safeBody ? `<div class="message-body ${message.is_spoiler ? "spoiler-reveal" : ""}">${safeBody}</div>` : ""}${media}`;
     }
     const badge = message.badge ? `<span class="message-badge">${escapeHtml(message.badge)}</span>` : "";
@@ -171,6 +143,10 @@
   }
 
   function renderMessages(scrollToBottom = true) {
+    if (!state.sb) {
+      els.messages.innerHTML = `<div class="service-state" role="status"><span class="service-state-mark">•</span><div><strong>Connecting to Global Chat</strong><p>Live messages will appear here when the chat service is available.</p></div></div>`;
+      return;
+    }
     if (state.showInfo) {
       els.messages.innerHTML = renderRoomInfo();
       return;
@@ -188,7 +164,7 @@
   function renderSuggestedRooms() {
     const choices = state.rooms.filter(room => room.id !== state.activeRoomId && room.id !== "global" && room.visibility === "public").slice(0, 3);
     els.suggestedRooms.innerHTML = choices.length
-      ? choices.map(room => `<button class="suggestion-room" type="button" data-room="${escapeHtml(room.id)}"><span class="suggestion-art" style="--room-color:${escapeHtml(room.color || "#e8e2ff")}">${escapeHtml(room.name.trim().charAt(0).toUpperCase())}</span><span class="suggestion-copy"><strong>${escapeHtml(room.name)}</strong><small>${escapeHtml(room.topic || "Fans")} · ${escapeHtml(room.online || 1)} online</small></span><span class="suggestion-live">↗</span></button>`).join("")
+      ? choices.map(room => `<button class="suggestion-room" type="button" data-room="${escapeHtml(room.id)}"><span class="suggestion-art" style="--room-color:${escapeHtml(room.color || "#e8e2ff")}">${escapeHtml(room.name.trim().charAt(0).toUpperCase())}</span><span class="suggestion-copy"><strong>${escapeHtml(room.name)}</strong><small>${escapeHtml(room.topic || "Anime")} · Public group</small></span><span class="suggestion-live">↗</span></button>`).join("")
       : `<div class="suggestions-empty">No public groups yet. Create one and start the conversation.</div>`;
   }
 
@@ -201,7 +177,7 @@
       const matchesQuery = !query || `${room.name} ${room.description} ${room.topic}`.toLowerCase().includes(query);
       return matchesCategory && matchesQuery;
     });
-    els.roomGrid.innerHTML = rooms.length ? rooms.map(room => `<article class="room-card"><div class="room-card-top"><span class="room-card-art" style="--tile:${escapeHtml(room.color || "#f4e8ff")}">${escapeHtml(room.emoji || "✦")}</span><span class="room-card-count"><i></i>${escapeHtml(room.online || 1)} here now</span></div>${room.visibility === "private" ? `<span class="private-lock">⌑ PRIVATE</span>` : ""}<h3>${escapeHtml(room.name)}</h3><p>${escapeHtml(room.description || "Find your people and talk about the things you love.")}</p><div class="room-card-bottom"><span class="topic-chip">${escapeHtml(room.topic || "Anime")}</span><button class="join-room-button" type="button" data-room="${escapeHtml(room.id)}">${room.isMember ? (String(room.id) === String(state.activeRoomId) ? "You’re here ✓" : "Open ↗") : "Join group ↗"}</button></div></article>`).join("") : `<div class="empty-directory"><span>✦</span><strong>No groups found yet.</strong><small>Start one, or search for a group by topic.</small></div>`;
+    els.roomGrid.innerHTML = rooms.length ? rooms.map(room => `<article class="room-card"><div class="room-card-top"><span class="room-card-art" style="--tile:${escapeHtml(room.color || "#f4e8ff")}">${escapeHtml(room.emoji || "✦")}</span><span class="room-card-count">${room.visibility === "private" ? "Private" : "Public"}</span></div><h3>${escapeHtml(room.name)}</h3><p>${escapeHtml(room.description || "Find your people and talk about the things you love.")}</p><div class="room-card-bottom"><span class="topic-chip">${escapeHtml(room.topic || "Anime")}</span><button class="join-room-button" type="button" data-room="${escapeHtml(room.id)}">${room.isMember ? (String(room.id) === String(state.activeRoomId) ? "You’re here ✓" : "Open ↗") : "Join group ↗"}</button></div></article>`).join("") : `<div class="empty-directory"><span>✦</span><strong>No public groups yet.</strong><small>Create a group and invite people who share your fandom.</small></div>`;
     const heading = $("#directoryHeading");
     if (heading) heading.textContent = `${state.groupFilter} groups`;
   }
@@ -222,7 +198,7 @@
       showToast("This is a private group. Ask a friend for an invite link.");
       return;
     }
-    if (state.mode === "live" && room.visibility === "public" && !room.isMember && !room.isMain) {
+    if (state.sb && room.visibility === "public" && !room.isMember && !room.isMain) {
       const { error } = await state.sb.rpc("join_public_room", { p_room_id: room.id });
       if (error) { showToast("Couldn’t join this group. Try again."); return; }
       room.isMember = true;
@@ -239,7 +215,7 @@
     els.directoryView.classList.add("hidden");
     document.querySelectorAll(".nav-item").forEach(button => button.classList.toggle("is-active", button.dataset.view === "live"));
     renderRoomHeader();
-    if (state.mode === "live") await loadLiveMessages(room.id);
+    if (state.sb) await loadLiveMessages(room.id);
     else renderMessages();
     closeSidebar();
   }
@@ -247,9 +223,15 @@
   function closeSidebar() { els.sidebar.classList.remove("is-open"); els.mobileScrim.classList.remove("is-open"); }
 
   async function initSupabase() {
+    disableChatControls();
     const config = window.USAA_CONFIG || {};
-    if (!config.supabaseUrl || !config.supabasePublishableKey) return false;
+    if (!config.supabaseUrl || !config.supabasePublishableKey) {
+      setConnectionBadge("NOT CONNECTED", "offline");
+      showConnectionState("Live chat is not connected", "This chat needs its Supabase project connection before people can join.");
+      return false;
+    }
     try {
+      setConnectionBadge("CONNECTING", "connecting");
       const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
       state.sb = createClient(config.supabaseUrl, config.supabasePublishableKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
       let { data: { session } } = await state.sb.auth.getSession();
@@ -259,22 +241,21 @@
         session = result.data.session;
       }
       const profileResult = await state.sb.from("profiles").select("id,display_name").eq("id", session.user.id).maybeSingle();
-      state.mode = "live";
       if (profileResult.error) throw profileResult.error;
       state.user = { id: session.user.id, display_name: profileResult.data?.display_name || "", color: palettes[Math.abs(hash(profileResult.data?.display_name || session.user.id)) % palettes.length] };
-      setModeBadge("LIVE CLUB", "live");
       await loadLiveRooms();
+      setConnectionBadge("LIVE", "live");
+      enableChatControls();
       if (state.user.display_name) {
         setUser(state.user.display_name, session.user.id);
         els.nameModal.classList.add("hidden");
       }
       return true;
     } catch (error) {
-      console.error("Supabase connection failed; using local preview:", error);
+      console.error("Supabase connection failed:", error);
       state.sb = null;
-      state.mode = "demo";
-      setModeBadge("PREVIEW MODE", "preview");
-      showToast("Couldn’t connect to the live service. Showing a local preview.");
+      setConnectionBadge("OFFLINE", "offline");
+      showConnectionState("Couldn’t connect to chat", "Refresh the page to try the live service again.");
       return false;
     }
   }
@@ -284,9 +265,10 @@
     if (membershipError) throw membershipError;
     const { data, error } = await state.sb.from("rooms").select("id,slug,name,description,topic,visibility,created_by").order("created_at", { ascending: true });
     if (error) throw error;
-    if (!data?.length) return;
+    if (!data?.length) throw new Error("No chat rooms are available. Apply the chat migration first.");
     const joined = new Set((memberships || []).map(row => String(row.room_id)));
-    state.rooms = data.map((room, index) => ({ ...room, emoji: emojiFor(room.topic, room.slug), color: palettes[index % palettes.length], online: 1, isMain: room.slug === "global", isMember: joined.has(String(room.id)) }));
+    state.rooms = data.map((room, index) => ({ ...room, emoji: emojiFor(room.topic, room.slug), color: palettes[index % palettes.length], online: 0, isMain: room.slug === "global", isMember: joined.has(String(room.id)) }));
+    if (!state.rooms.some(room => room.slug === "global")) throw new Error("Global Chat has not been created yet. Apply the chat migration first.");
     if (!state.rooms.some(room => String(room.id) === String(state.activeRoomId))) state.activeRoomId = state.rooms.find(room => room.slug === "global")?.id || state.rooms[0].id;
     renderRoomHeader();
   }
@@ -312,7 +294,7 @@
   }
 
   async function loadOlderMessages() {
-    if (state.mode !== "live" || !state.sb || state.loadingOlder) return;
+    if (!state.sb || state.loadingOlder) return;
     const roomId = state.activeRoomId;
     const history = state.history[roomId];
     const rows = state.messages[roomId] || [];
@@ -385,7 +367,7 @@
   const appendLiveMessage = upsertLiveMessage;
 
   function hydrateMediaImages() {
-    if (!state.sb || state.mode !== "live") return;
+    if (!state.sb) return;
     document.querySelectorAll("img[data-media-path]").forEach(image => {
       const path = image.dataset.mediaPath;
       if (state.mediaUrls.has(path)) { image.src = state.mediaUrls.get(path); return; }
@@ -412,15 +394,6 @@
     }
   }
 
-  function readFileAsDataUrl(file) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(reader.error || new Error("Could not read this file"));
-      reader.readAsDataURL(file);
-    });
-  }
-
   function clearPendingAttachment() {
     if (state.pendingObjectUrl) URL.revokeObjectURL(state.pendingObjectUrl);
     state.pendingObjectUrl = null;
@@ -442,9 +415,9 @@
     const type = attachmentMimeType(file);
     const kind = type === "image/gif" ? "gif" : "image";
     const allowed = ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(type);
-    const maxBytes = state.mode === "live" ? 6 * 1024 * 1024 : 1024 * 1024;
+    const maxBytes = 6 * 1024 * 1024;
     if (!allowed || (requestedKind === "gif" && kind !== "gif")) { showToast(requestedKind === "gif" ? "Choose a GIF file." : "Choose a PNG, JPG, or WebP image."); return; }
-    if (file.size > maxBytes) { showToast(state.mode === "live" ? "Images and GIFs must be 6 MB or smaller." : "Preview attachments must be 1 MB or smaller."); return; }
+    if (file.size > maxBytes) { showToast("Images and GIFs must be 6 MB or smaller."); return; }
     clearPendingAttachment();
     state.pendingFile = file;
     state.pendingObjectUrl = URL.createObjectURL(file);
@@ -461,17 +434,13 @@
       return false;
     }
     els.nameError.textContent = "";
-    if (state.mode === "live" && state.sb) {
-      const { data, error } = await state.sb.rpc("claim_display_name", { p_display_name: clean });
-      if (error || !data) {
-        els.nameError.textContent = error?.message?.includes("taken") || data === false ? "That name is taken. Pick another one." : "That name didn’t stick. Try again.";
-        return false;
-      }
-      setUser(clean, state.user?.id);
-    } else {
-      setUser(clean, "guest");
-      saveLocal();
+    if (!state.sb || !state.user?.id) { els.nameError.textContent = "Chat is offline. Refresh when the live service is available."; return false; }
+    const { data, error } = await state.sb.rpc("claim_display_name", { p_display_name: clean });
+    if (error || !data) {
+      els.nameError.textContent = error?.message?.includes("taken") || data === false ? "That name is taken. Pick another one." : "That name didn’t stick. Try again.";
+      return false;
     }
+    setUser(clean, state.user.id);
     els.nameModal.classList.add("hidden");
     const params = new URLSearchParams(window.location.search);
     const roomKey = params.get("room");
@@ -487,35 +456,24 @@
     const text = body.trim();
     const file = state.pendingFile;
     if ((!text && !file) || !state.user) return false;
+    if (!state.sb) { showToast("Chat is offline. Try again when the live service reconnects."); return false; }
     const mediaType = file ? attachmentMimeType(file) : "";
     const mediaKind = mediaType === "image/gif" ? "gif" : file ? "image" : null;
-    if (state.mode === "live" && state.sb) {
-      let mediaPath = null;
-      if (file) {
-        const extension = ({ "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" })[mediaType];
-        mediaPath = `${state.activeRoomId}/${state.user.id}/${crypto.randomUUID()}.${extension}`;
-        const { error: uploadError } = await state.sb.storage.from("chat-media").upload(mediaPath, file, { cacheControl: "0", upsert: false, contentType: mediaType });
-        if (uploadError) { showToast("That image couldn’t upload. Try again."); return false; }
-      }
-      const { data, error } = await state.sb.rpc("send_message", { p_room_id: state.activeRoomId, p_body: text, p_is_spoiler: state.spoiler, p_media_path: mediaPath, p_media_kind: mediaKind });
-      if (error) {
-        if (mediaPath) await state.sb.storage.from("chat-media").remove([mediaPath]);
-        showToast(error.message?.includes("rate") ? "Slow down a sec — let the room catch up." : "That message couldn’t be sent. Try again.");
-        return false;
-      }
-      const row = Array.isArray(data) ? data[0] : data;
-      if (row) upsertLiveMessage(row);
-    } else {
-      let mediaDataUrl = null;
-      if (file) {
-        try { mediaDataUrl = await readFileAsDataUrl(file); }
-        catch { showToast("That file couldn’t be opened."); return false; }
-      }
-      const row = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, room_id: state.activeRoomId, user_id: "guest", display_name: state.user.display_name, body: text, is_spoiler: state.spoiler, media_data_url: mediaDataUrl, media_kind: mediaKind, created_at: new Date().toISOString(), reactions: {} };
-      (state.messages[state.activeRoomId] ||= []).push(row);
-      saveLocal();
-      renderMessages(true);
+    let mediaPath = null;
+    if (file) {
+      const extension = ({ "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" })[mediaType];
+      mediaPath = `${state.activeRoomId}/${state.user.id}/${crypto.randomUUID()}.${extension}`;
+      const { error: uploadError } = await state.sb.storage.from("chat-media").upload(mediaPath, file, { cacheControl: "0", upsert: false, contentType: mediaType });
+      if (uploadError) { showToast("That image couldn’t upload. Try again."); return false; }
     }
+    const { data, error } = await state.sb.rpc("send_message", { p_room_id: state.activeRoomId, p_body: text, p_is_spoiler: state.spoiler, p_media_path: mediaPath, p_media_kind: mediaKind });
+    if (error) {
+      if (mediaPath) await state.sb.storage.from("chat-media").remove([mediaPath]);
+      showToast(error.message?.includes("rate") ? "Slow down a sec — let the room catch up." : "That message couldn’t be sent. Try again.");
+      return false;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (row) upsertLiveMessage(row);
     clearPendingAttachment();
     state.spoiler = false;
     els.spoilerToggle.setAttribute("aria-pressed", "false");
@@ -532,32 +490,20 @@
     const description = $("#createRoomDescription").value.trim();
     const topic = $("#createRoomTopic").value.trim();
     const visibility = $("#createRoomVisibility").value;
+    if (!state.sb) { showToast("Groups are offline. Try again when the live service reconnects."); return; }
     if (name.length < 3) { $("#createRoomName").focus(); return; }
     if (topic.length < 2 || topic.length > 48) { $("#createRoomTopic").focus(); showToast("Add a topic between 2 and 48 characters."); return; }
-    if (state.mode === "live" && state.sb) {
-      const { data, error } = await state.sb.rpc("create_room", { p_name: name, p_description: description, p_topic: topic, p_visibility: visibility });
-      if (error) { showToast(error.message?.includes("host") ? "You’ve reached the five group limit." : "Couldn’t create that group. Check the name and try again."); return; }
-      const result = Array.isArray(data) ? data[0] : data;
-      if (!result?.id) { showToast("The room couldn’t be created. Try again."); return; }
-      if (result.invite_code) state.roomInvites[result.id] = result.invite_code;
-      await loadLiveRooms();
-      $("#createRoomForm").reset();
-      els.createModal.classList.add("hidden");
-      await setActiveRoom(result.id);
-      if (result.invite_code) showToast("Private room created. Use Share to invite your people.");
-      else showToast("Your new room is open ✦");
-      return;
-    }
-    const id = `local-room-${Date.now()}`;
-    const room = { id, slug: `room-${Date.now()}`, name, emoji: emojiFor(topic, ""), topic, visibility, description: description || "A little space for the things you love.", online: 1, color: palettes[Math.abs(hash(name)) % palettes.length], isCustom: true, isMember: true };
-    state.rooms.push(room);
-    if (visibility === "private") state.roomInvites[id] = `club-${Math.random().toString(36).slice(2, 9)}`;
-    state.messages[id] = [];
-    saveLocal();
+    const { data, error } = await state.sb.rpc("create_room", { p_name: name, p_description: description, p_topic: topic, p_visibility: visibility });
+    if (error) { showToast(error.message?.includes("host") ? "You’ve reached the five group limit." : "Couldn’t create that group. Check the name and try again."); return; }
+    const result = Array.isArray(data) ? data[0] : data;
+    if (!result?.id) { showToast("The room couldn’t be created. Try again."); return; }
+    if (result.invite_code) state.roomInvites[result.id] = result.invite_code;
+    await loadLiveRooms();
     $("#createRoomForm").reset();
     els.createModal.classList.add("hidden");
-    await setActiveRoom(id);
-    showToast(visibility === "private" ? "Private room created. Use Share to copy an invite link." : "Your new room is open ✦");
+    await setActiveRoom(result.id);
+    if (result.invite_code) showToast("Private room created. Use Share to invite your people.");
+    else showToast("Your new room is open ✦");
   }
 
   async function joinByInvite(value) {
@@ -575,7 +521,8 @@
       ? state.rooms.find(item => String(item.id) === publicRoomKey || item.slug === publicRoomKey)
       : state.rooms.find(item => (String(item.id) === clean || item.slug === clean) && item.visibility === "public");
     if (publicRoom && publicRoom.visibility === "public") {
-      if (state.mode === "live" && state.sb && !publicRoom.isMain && !publicRoom.isMember) {
+      if (!state.sb) { $("#inviteError").textContent = "Chat is offline. Try again when the live service reconnects."; return; }
+      if (!publicRoom.isMain && !publicRoom.isMember) {
         const { error } = await state.sb.rpc("join_public_room", { p_room_id: publicRoom.id });
         if (error) { $("#inviteError").textContent = "That public group couldn’t be joined. Try again."; return; }
       }
@@ -587,7 +534,7 @@
       return;
     }
 
-    if (state.mode === "live" && state.sb) {
+    if (state.sb) {
       const { data, error } = await state.sb.rpc("join_private_room", { p_invite_code: inviteCode });
       if (error || !data) { $("#inviteError").textContent = "That invite is expired or not valid."; return; }
       const roomId = Array.isArray(data) ? data[0]?.room_id || data[0]?.id : data.room_id || data.id || data;
@@ -598,12 +545,7 @@
       return;
     }
 
-    const privateRoom = state.rooms.find(item => item.visibility === "private" && state.roomInvites[item.id] === inviteCode);
-    if (!privateRoom) { $("#inviteError").textContent = "That group link, ID, or invite code isn’t valid here."; return; }
-    privateRoom.isMember = true;
-    $("#inviteForm").reset();
-    els.inviteModal.classList.add("hidden");
-    await setActiveRoom(privateRoom.id);
+    $("#inviteError").textContent = "Chat is offline. Try again when the live service reconnects.";
   }
 
   function handleMessageClick(event) {
@@ -619,46 +561,23 @@
       const emoji = reaction.dataset.reaction || reaction.dataset.quickReaction;
       const message = activeMessages().find(row => String(row.id) === messageId);
       if (!message) return;
-      if (state.mode === "live" && state.sb) {
-        reaction.disabled = true;
-        state.sb.rpc("toggle_message_reaction", { p_message_id: messageId, p_emoji: emoji }).then(({ data, error }) => {
-          if (error) { showToast("That reaction couldn’t be saved. Try again."); return; }
-          message.reactions = data || {};
-          renderMessages(false);
-        }).finally(() => { if (reaction.isConnected) reaction.disabled = false; });
-        return;
-      }
-      message.reactions ||= {};
-      message.reactions[emoji] = (message.reactions[emoji] || 0) + 1;
-      saveLocal();
-      renderMessages(false);
+      if (!state.sb) { showToast("Chat is offline. Try again when the live service reconnects."); return; }
+      reaction.disabled = true;
+      state.sb.rpc("toggle_message_reaction", { p_message_id: messageId, p_emoji: emoji }).then(({ data, error }) => {
+        if (error) { showToast("That reaction couldn’t be saved. Try again."); return; }
+        message.reactions = data || {};
+        renderMessages(false);
+      }).finally(() => { if (reaction.isConnected) reaction.disabled = false; });
       return;
     }
     const report = event.target.closest("[data-report]");
     if (report) {
-      if (state.mode === "live" && state.sb) state.sb.rpc("report_message", { p_message_id: report.dataset.report, p_reason: "Community report" }).then(({ error }) => showToast(error ? "Couldn’t send report." : "Thanks — a moderator will take a look."));
-      else showToast("Thanks — a moderator will take a look.");
+      if (!state.sb) { showToast("Chat is offline. Try again when the live service reconnects."); return; }
+      state.sb.rpc("report_message", { p_message_id: report.dataset.report, p_reason: "Community report" }).then(({ error }) => showToast(error ? "Couldn’t send report." : "Thanks — a moderator will take a look."));
     }
   }
 
   function render() { renderRoomHeader(); renderMessages(); }
-
-  function initLocalState() {
-    const saved = localState();
-    if (Array.isArray(saved.customRooms)) {
-      const knownRooms = new Set(state.rooms.map(room => String(room.id)));
-      state.rooms.push(...saved.customRooms.filter(room => !knownRooms.has(String(room.id))));
-    }
-    if (saved.messages && typeof saved.messages === "object") state.messages = saved.messages;
-    if (saved.roomInvites && typeof saved.roomInvites === "object") state.roomInvites = saved.roomInvites;
-    for (const [roomId, rows] of Object.entries(state.messages)) state.messages[roomId] = rows.filter(row => Date.now() - new Date(row.created_at).getTime() < TWELVE_HOURS);
-    for (const [roomId, rows] of Object.entries(seedMessages)) if (!state.messages[roomId]) state.messages[roomId] = clone(rows);
-    setModeBadge("PREVIEW MODE", "preview");
-    if (saved.displayName) {
-      setUser(saved.displayName, "guest");
-      els.nameModal.classList.add("hidden");
-    }
-  }
 
   function bindEvents() {
     document.body.addEventListener("click", event => {
@@ -671,7 +590,7 @@
       if (copyId) copyText(copyId.dataset.copyRoomId, `Group ID copied: ${copyId.dataset.copyRoomId}`);
     });
     els.messages.addEventListener("click", handleMessageClick);
-    document.querySelectorAll(".nav-item").forEach(button => button.addEventListener("click", () => button.dataset.view === "live" ? setActiveRoom(state.rooms.find(room => room.id === "global")?.id || state.activeRoomId) : openDirectory()));
+    document.querySelectorAll(".nav-item[data-view]").forEach(button => button.addEventListener("click", () => button.dataset.view === "live" ? setActiveRoom(state.rooms.find(room => room.slug === "global")?.id || state.activeRoomId) : openDirectory()));
     els.nameSuggestions.addEventListener("click", event => { const pick = event.target.closest("[data-name]"); if (!pick) return; els.nameInput.value = pick.dataset.name; document.querySelectorAll(".name-pick").forEach(button => button.classList.toggle("selected", button === pick)); });
     $("#refreshNames").addEventListener("click", renderNameSuggestions);
     $("#nameForm").addEventListener("submit", event => { event.preventDefault(); claimName(els.nameInput.value || state.nameChoices[0]); });
@@ -717,7 +636,7 @@
     $("#shareRoom").addEventListener("click", async () => {
       const room = currentRoom();
       let invite = state.roomInvites[room.id];
-      if (room.visibility === "private" && !invite && state.mode === "live" && state.sb) {
+      if (room.visibility === "private" && !invite && state.sb) {
         const { data, error } = await state.sb.rpc("create_room_invite", { p_room_id: room.id });
         if (error || !data) { showToast("Couldn’t create an invite link. Try again."); return; }
         invite = data;
@@ -743,16 +662,13 @@
   }
 
   async function boot() {
-    renderNameSuggestions();
-    initLocalState();
     render();
     bindEvents();
     const connected = await initSupabase();
     if (!connected) {
-      if (!state.user) els.nameModal.classList.remove("hidden");
-      render();
+      return;
     } else if (state.user?.display_name) {
-      await setActiveRoom(state.activeRoomId);
+      await setActiveRoom(state.rooms.find(room => room.slug === "global")?.id || state.activeRoomId);
     } else {
       await renderNameSuggestions();
       els.nameModal.classList.remove("hidden");
@@ -768,7 +684,6 @@
     setInterval(() => {
       for (const [roomId, rows] of Object.entries(state.messages)) state.messages[roomId] = rows.filter(row => Date.now() - new Date(row.created_at).getTime() < TWELVE_HOURS);
       cleanupExpiredMediaUrls();
-      if (state.mode === "demo") saveLocal();
       if (!state.showInfo) renderMessages(false);
     }, 60_000);
   }

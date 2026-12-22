@@ -1,41 +1,32 @@
 # USA Anime Club
 
-An anime-first chat site with two spaces: Global Chat and user-created Group Chats. Groups can be public or private, and members can join or invite people with a link or room ID.
-
-## Local preview
-
-The interface runs in Preview mode without a backend. Preview data stays in this browser and does not sync between people.
-
-```powershell
-node serve.mjs
-```
-
-Open <http://127.0.0.1:4173>.
+An anime-first live chat with Global Chat and user-created public or private Group Chats. Messages and attachments are available for 12 hours, then expire automatically. The `/guides/` page explains how to use the rooms and sharing tools.
 
 ## Stack
 
-- Static HTML, CSS, and JavaScript; no build step.
-- Supabase Auth for anonymous guest sessions and unique display names.
-- Supabase Postgres with Row Level Security for rooms, memberships, invites, messages, and reactions.
-- Supabase Realtime Postgres Changes for messages and Presence for online counts.
-- Private Supabase Storage for message images and GIF files.
-- Supabase Cron for message expiry; a scheduled Edge Function removes expired media files.
+- Static HTML, CSS, and vanilla JavaScript for the website. There is no build step or framework runtime.
+- Supabase Auth creates anonymous guest sessions; display names are selected in the app and enforced as unique in Postgres.
+- Supabase Postgres stores rooms, memberships, invites, messages, reactions, and reports. Row Level Security protects the data.
+- Supabase Realtime sends new messages and online presence updates to connected rooms.
+- Private Supabase Storage holds image and GIF attachments. Files are limited to 6 MB.
+- Supabase Cron removes expired messages. A scheduled Edge Function removes queued media objects.
+- The browser loads `@supabase/supabase-js` v2 from `esm.sh`.
 
-Postgres Changes is a straightforward MVP transport and applies the database read rules to live events as it does to history. Supabase recommends Broadcast for rooms expecting around 3,000 or more concurrent subscribers on a single table feed, because Postgres Changes checks access for each subscriber. The app keeps message text and reaction counts in `public.messages`, so the same 12-hour expiration controls history and live events.
+## Configure the live service
 
-## Connect Supabase
+The site requires a Supabase project. Without its public URL and publishable key, the chat stays disconnected and does not store pretend messages.
 
 1. Create a Supabase project and enable anonymous sign-ins under **Authentication → Sign In / Providers**.
-2. Run [`supabase/migrations/202612220001_chat_foundation.sql`](supabase/migrations/202612220001_chat_foundation.sql) in the SQL Editor. It sets up rooms, access policies, private media storage, Realtime, and the message expiry job.
-3. If the migration cannot enable `pg_cron`, enable Cron under **Database → Integrations**, then run the migration's final `cron.unschedule` and `cron.schedule` statements again. Expired message rows become unreadable at 12 hours and are physically removed within one minute.
+2. Run [`supabase/migrations/202612220001_chat_foundation.sql`](supabase/migrations/202612220001_chat_foundation.sql) in the SQL Editor. This creates the chat tables, policies, Global room, private media bucket, Realtime publication, and 12-hour message cleanup.
+3. If the migration cannot enable `pg_cron`, enable Cron under **Database → Integrations**, then run the migration's final `cron.unschedule` and `cron.schedule` statements again. Expired message rows become unreadable at 12 hours and the scheduled sweep physically deletes them.
 4. Deploy the media cleanup function:
 
    ```powershell
    supabase functions deploy purge-expired-media --project-ref YOUR_PROJECT_REF
    ```
 
-5. Store two secrets in Supabase Vault named `usaa_project_url` and `usaa_service_role_key`. Use the project URL and the project's service role key. Keep the service role key in Vault only; never put it in `config.js`, browser code, or a public repository file.
-6. Enable `pg_net` if needed, then schedule the cleanup function from the SQL Editor:
+5. Store two secrets in Supabase Vault named `usaa_project_url` and `usaa_service_role_key`. Use the project URL and service role key. Keep the service role key in Vault only; never add it to `config.js`, browser code, or a public repository file.
+6. Enable `pg_net` if needed, then schedule the cleanup function in the SQL Editor:
 
    ```sql
    create extension if not exists pg_net with schema extensions;
@@ -60,28 +51,27 @@ Postgres Changes is a straightforward MVP transport and applies the database rea
    );
    ```
 
-   The database queues each media object when its message is deleted. The Edge Function removes queued objects in batches of 100. Deploy and schedule it so attached media is physically removed shortly after its message expires.
-7. Copy `config.example.js` to `config.js` and enter the project URL and publishable key from Supabase's Connect panel. Keep secret and service role keys out of browser files.
-8. Serve or deploy the files in this directory.
+   The database queues each file when its message is deleted. The Edge Function removes queued objects in batches of 100.
+7. Copy `config.example.js` to `config.js` and enter the project URL and publishable key from Supabase's Connect panel. Only these public client values go in the browser. Row Level Security must remain enabled.
+8. Deploy the static files to the site's web root. Hostinger's current Git deployment is connected to the `main` branch; the rebuild branch is separate until the live backend has been configured.
 
-The app loads the newest 50 messages and fetches older ones as someone scrolls up. Database reads stop at 12 hours. Chat attachments accept PNG, JPEG, WebP, and GIF files up to 6 MB; animated GIF files can be selected from a device. The media bucket is private and follows room membership rules. The composer includes a small emoji picker. There is no third-party GIF search catalog or API key.
+## Product behavior
 
-Group creation accepts a custom topic and public or private visibility. Private invite links expire after seven days and allow up to 50 uses.
+- People join Global Chat with one of three available name suggestions or a name they choose. Names are checked and stored by the live service.
+- Members can create public and private rooms, browse public groups, and join or share rooms by link or ID. Private invite links expire after seven days and allow up to 50 uses.
+- Messages support text, emojis, image and GIF uploads, reactions, spoiler marking, and community reports.
+- The app loads the latest 50 messages and fetches older messages while someone scrolls upward. Reads stop at 12 hours; the database cleanup runs every minute.
+- Image/GIF uploads are PNG, JPEG, WebP, or GIF, up to 6 MB. The media bucket is private and follows room membership rules. There is no third-party GIF search service.
+- `/guides/` contains the user guide and product notes.
 
-## Current scope
-
-- Global Chat, with three suggested unique guest names or a custom name.
-- Public and private Group Chats, created by users.
-- Group discovery and joining by public ID or link; private invite links and codes.
-- Text, emoji, image, and GIF messages; quick reactions; spoiler marking; community message reports.
-- Message history and attached media expire after 12 hours.
-- Preview mode for working on the UI without configuring Supabase.
+Postgres Changes is the current real-time message transport. Supabase recommends Broadcast for workloads with roughly 3,000 or more concurrent subscribers on one table feed because Postgres Changes checks access for each subscriber.
 
 ## Files
 
-- `index.html`, `styles.css`, `app.js` — UI and interactions
-- `config.js` — project-specific public connection values
+- `index.html`, `styles.css`, `app.js` — chat interface and interactions
+- `guides/index.html` — product blog and user guides
+- `config.js` — project-specific public connection values (not committed)
 - `config.example.js` — safe configuration template
-- `supabase/migrations/202612220001_chat_foundation.sql` — database, access rules, real-time setup, and expiry
-- `supabase/functions/purge-expired-media/index.ts` — scheduled private media cleanup
-- `serve.mjs` — dependency-free local preview server
+- `supabase/migrations/202612220001_chat_foundation.sql` — database, access rules, Realtime setup, and message expiry
+- `supabase/functions/purge-expired-media/index.ts` — private media cleanup
+- `serve.mjs` — dependency-free local static server

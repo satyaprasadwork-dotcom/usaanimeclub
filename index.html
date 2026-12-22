@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f6f7f8" />
-    <meta name="description" content="Live anime chat, group chats, and fan reactions." />
+    <meta name="description" content="Join anime fans in Global Chat or make a public or private group. Messages clear after 12 hours." />
     <title>USA Anime Club — Anime chat</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
@@ -16,6 +16,7 @@
         <nav class="primary-nav">
           <button class="nav-item is-active" data-view="live"><span class="nav-icon">◎</span><span>Global Chat</span></button>
           <button class="nav-item" data-view="groups"><span class="nav-icon">▦</span><span>Group Chats</span></button>
+          <a class="nav-item" href="/guides/"><span class="nav-icon">✎</span><span>Blog &amp; guides</span></a>
         </nav>
         <div class="room-heading"><span class="side-label">YOUR GROUPS</span><button class="icon-button small" id="addRoom" aria-label="Create a group" title="Create a group">+</button></div>
         <div class="room-list" id="roomList"></div>
@@ -29,7 +30,7 @@
         <header class="topbar">
           <button class="icon-button mobile-menu" id="mobileMenu" aria-label="Open navigation">☰</button>
           <div class="breadcrumbs"><span>CHATS</span><span class="breadcrumb-slash">/</span><strong id="crumbRoom">Global Chat</strong></div>
-          <div class="top-actions"><span class="connection-pill preview" id="connectionBadge">PREVIEW MODE</span><span class="top-presence"><i></i><span id="topOnline">1</span> online</span></div>
+          <div class="top-actions"><span class="connection-pill offline" id="connectionBadge">NOT CONNECTED</span><span class="top-presence"><i></i><span id="topOnline">0</span> online</span></div>
         </header>
 
         <section class="chat-layout" id="chatView">
@@ -37,7 +38,7 @@
             <header class="chat-header">
               <span class="room-mark" id="roomEmoji">#</span>
               <div class="room-heading-copy"><div class="room-eyebrow" id="roomEyebrow">GLOBAL CHAT</div><h1 id="roomTitle">Global Chat</h1><p id="roomDescription">A shared chat for every anime fan.</p></div>
-              <div class="chat-header-actions"><span class="room-presence"><i></i><strong id="heroOnline">1</strong> online</span><span class="room-privacy" id="roomPrivacy">Public</span><button class="outline-button" id="shareRoom" aria-label="Share this room">Share</button></div>
+              <div class="chat-header-actions"><span class="room-presence"><i></i><strong id="heroOnline">0</strong> online</span><span class="room-privacy" id="roomPrivacy">Public</span><button class="outline-button" id="shareRoom" aria-label="Share this room">Share</button></div>
             </header>
             <div class="chat-messages" id="messages" aria-live="polite" aria-relevant="additions text"></div>
             <div class="new-message-pill hidden" id="newMessagePill">↓ New messages</div>
