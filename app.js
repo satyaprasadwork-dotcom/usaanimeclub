@@ -48,16 +48,21 @@
     history: {},
     loadingOlder: false,
     toastTimer: null,
+    pendingFile: null,
+    pendingObjectUrl: null,
+    mediaUrls: new Map(),
+    mediaRequests: new Map(),
     loading: false
   };
 
   const $ = selector => document.querySelector(selector);
   const els = {
     roomList: $("#roomList"), messages: $("#messages"), roomTitle: $("#roomTitle"), roomDescription: $("#roomDescription"), roomEmoji: $("#roomEmoji"),
-    roomEyebrow: $("#roomEyebrow"), crumbRoom: $("#crumbRoom"), roomPrivacy: $("#roomPrivacy"), heroOnline: $("#heroOnline"), topOnline: $("#topOnline"), railOnline: $("#railOnline"),
+    roomEyebrow: $("#roomEyebrow"), crumbRoom: $("#crumbRoom"), roomPrivacy: $("#roomPrivacy"), heroOnline: $("#heroOnline"), topOnline: $("#topOnline"),
     suggestedRooms: $("#suggestedRooms"), roomGrid: $("#roomGrid"), chatView: $("#chatView"), directoryView: $("#directoryView"), messageInput: $("#messageInput"), charCount: $("#charCount"),
     nameModal: $("#nameModal"), nameSuggestions: $("#nameSuggestions"), nameInput: $("#nameInput"), nameError: $("#nameError"), toast: $("#toast"), connectionBadge: $("#connectionBadge"),
-    createModal: $("#createModal"), inviteModal: $("#inviteModal"), spoilerToggle: $("#spoilerToggle"), sidebar: $("#sidebar"), mobileScrim: $("#mobileScrim")
+    createModal: $("#createModal"), inviteModal: $("#inviteModal"), spoilerToggle: $("#spoilerToggle"), sidebar: $("#sidebar"), mobileScrim: $("#mobileScrim"),
+    attachInput: $("#attachInput"), gifInput: $("#gifInput"), attachmentPreview: $("#attachmentPreview"), attachmentThumb: $("#attachmentThumb"), attachmentLabel: $("#attachmentLabel"), emojiPicker: $("#emojiPicker")
   };
 
   function ago(minutes) { return new Date(Date.now() - minutes * 60 * 1000).toISOString(); }
@@ -110,14 +115,14 @@
     state.user = { id, display_name: name, color: palettes[Math.abs(hash(name)) % palettes.length] };
     $("#profileName").textContent = name;
     $("#profileAvatar").textContent = name.trim().charAt(0).toUpperCase() || "?";
-    $("#profileAvatar").style.background = `linear-gradient(140deg, ${state.user.color}, #d6baff)`;
+    $("#profileAvatar").style.background = state.user.color;
   }
   function hash(value) { let result = 0; for (const char of String(value)) result = ((result << 5) - result + char.charCodeAt(0)) | 0; return result; }
 
   function renderRoomList() {
     const visible = state.rooms.filter(room => room.id !== "global" && !room.isMain && room.isMember).slice(0, 9);
     els.roomList.innerHTML = visible.length
-      ? visible.map(room => `<button class="room-item ${String(room.id) === String(state.activeRoomId) ? "is-active" : ""}" type="button" data-room="${escapeHtml(room.id)}"><span class="room-item-icon" style="background:${escapeHtml(room.color || "#eee6ff")}">${escapeHtml(room.emoji || "✦")}</span><span class="room-item-name">${escapeHtml(room.name)}</span>${room.visibility === "private" ? `<span class="room-item-lock">⌑</span>` : ""}</button>`).join("")
+      ? visible.map(room => `<button class="room-item ${String(room.id) === String(state.activeRoomId) ? "is-active" : ""}" type="button" data-room="${escapeHtml(room.id)}"><span class="room-item-icon" style="--room-color:${escapeHtml(room.color || "#e8e2ff")}">${escapeHtml(room.name.trim().charAt(0).toUpperCase())}</span><span class="room-item-name">${escapeHtml(room.name)}</span>${room.visibility === "private" ? `<span class="room-item-lock" aria-label="Private">●</span>` : ""}</button>`).join("")
       : `<div class="room-list-empty">Your joined groups show up here.</div>`;
   }
 
@@ -125,14 +130,14 @@
     const room = currentRoom();
     els.roomTitle.textContent = room.name;
     els.roomDescription.textContent = room.description || "A little space for the things you love.";
-    els.roomEmoji.textContent = room.emoji || "✦";
+    els.roomEmoji.textContent = room.isMain || room.id === "global" ? "#" : (room.name.trim().charAt(0).toUpperCase() || "#");
+    els.roomEmoji.style.setProperty("--room-color", room.color || "#ffe1ed");
     els.crumbRoom.textContent = room.name;
-    els.roomEyebrow.textContent = room.id === "global" ? "THE WHOLE CLUB, RIGHT NOW" : `A LITTLE SPACE FOR ${String(room.topic || "FANS").toUpperCase()}`;
-    const online = state.mode === "demo" ? (room.online || 1) : (room.online || 1);
+    els.roomEyebrow.textContent = room.isMain || room.id === "global" ? "GLOBAL CHAT" : (room.topic || "GROUP CHAT").toUpperCase();
+    const online = room.online || 1;
     els.heroOnline.textContent = online;
     els.topOnline.textContent = online;
-    els.railOnline.textContent = online;
-    els.roomPrivacy.innerHTML = room.visibility === "private" ? "<span>⌑</span> Invite-only room" : "<span>◉</span> Public room";
+    els.roomPrivacy.textContent = room.visibility === "private" ? "Private" : "Public";
     renderRoomList();
     renderSuggestedRooms();
   }
@@ -141,22 +146,28 @@
     const name = message.display_name || message.profile?.display_name || "Anime fan";
     const color = message.avatar_color || palettes[Math.abs(hash(name)) % palettes.length];
     const reactions = message.reactions || {};
-    let body;
+    let content;
     if (message.is_spoiler && !message.revealed) {
-      body = `<div class="spoiler-card"><span>▧</span><strong>Spoiler hidden</strong><button type="button" data-reveal="${escapeHtml(message.id)}">Reveal</button></div>`;
+      content = `<div class="spoiler-card"><strong>Spoiler hidden</strong><button type="button" data-reveal="${escapeHtml(message.id)}">Show</button></div>`;
     } else {
       const safeBody = escapeHtml(message.body || "").replace(/\n/g, "<br>").replace(/(@[\w-]+)/g, '<span class="mention">$1</span>');
-      body = `<div class="message-body ${message.is_spoiler ? "spoiler-reveal" : ""}">${safeBody}</div>`;
+      const media = message.media_data_url
+        ? `<figure class="message-media ${message.media_kind === "gif" ? "is-gif" : ""}"><img src="${escapeHtml(message.media_data_url)}" alt="${message.media_kind === "gif" ? "Shared GIF" : "Shared image"}" loading="lazy" /></figure>`
+        : message.media_path
+          ? `<figure class="message-media ${message.media_kind === "gif" ? "is-gif" : ""}"><img data-media-path="${escapeHtml(message.media_path)}" alt="${message.media_kind === "gif" ? "Shared GIF" : "Shared image"}" loading="lazy" /></figure>`
+          : "";
+      content = `${safeBody ? `<div class="message-body ${message.is_spoiler ? "spoiler-reveal" : ""}">${safeBody}</div>` : ""}${media}`;
     }
-    const badge = message.badge ? `<span class="message-badge">${escapeHtml(message.badge)}</span>` : (message.user_id && state.user && String(message.user_id) === String(state.user.id) ? `<span class="message-badge">YOU</span>` : "");
+    const badge = message.badge ? `<span class="message-badge">${escapeHtml(message.badge)}</span>` : "";
     const reactionButtons = Object.entries(reactions).map(([emoji, count]) => `<button class="reaction" type="button" data-reaction="${escapeHtml(emoji)}" data-message="${escapeHtml(message.id)}">${escapeHtml(emoji)} <span>${count}</span></button>`).join("");
-    return `<article class="chat-message" data-message-row="${escapeHtml(message.id)}"><span class="message-avatar" style="--avatar-bg:${escapeHtml(color)}">${escapeHtml(name.trim().charAt(0).toUpperCase() || "✦")}</span><div class="message-main"><div class="message-head"><strong class="message-name">${escapeHtml(name)}</strong>${badge}<time class="message-time" datetime="${escapeHtml(message.created_at)}">${formatTime(message.created_at)}</time></div>${body}${reactionButtons ? `<div class="message-reactions">${reactionButtons}</div>` : ""}</div><div class="message-actions"><button class="message-action" type="button" aria-label="React with a heart" data-quick-reaction="💜" data-message="${escapeHtml(message.id)}">♡</button><button class="message-action" type="button" aria-label="Report message" data-report="${escapeHtml(message.id)}">⚑</button></div></article>`;
+    const ownMessage = message.user_id && state.user && String(message.user_id) === String(state.user.id);
+    return `<article class="chat-message ${ownMessage ? "from-me" : ""}" data-message-row="${escapeHtml(message.id)}"><span class="message-avatar" style="--avatar-bg:${escapeHtml(color)}">${escapeHtml(name.trim().charAt(0).toUpperCase() || "•")}</span><div class="message-main"><div class="message-head"><strong class="message-name">${escapeHtml(name)}</strong>${badge}<time class="message-time" datetime="${escapeHtml(message.created_at)}">${formatTime(message.created_at)}</time></div><div class="message-bubble">${content}</div>${reactionButtons ? `<div class="message-reactions">${reactionButtons}</div>` : ""}</div><div class="message-actions"><button class="message-action" type="button" aria-label="React with a heart" data-quick-reaction="❤️" data-message="${escapeHtml(message.id)}">♡</button><button class="message-action" type="button" aria-label="Report message" data-report="${escapeHtml(message.id)}">···</button></div></article>`;
   }
 
   function renderRoomInfo() {
     const room = currentRoom();
     const groupId = room.id === "global" || room.isMain ? "" : `<button class="copy-room-id" type="button" data-copy-room-id="${escapeHtml(room.id)}">Copy group ID <span>↗</span></button>`;
-    return `<div class="room-info-panel"><span class="room-info-emoji">${escapeHtml(room.emoji || "✦")}</span><div class="eyebrow">A LITTLE NOTE ABOUT THIS ROOM</div><h2>${escapeHtml(room.name)}</h2><p>${escapeHtml(room.description || "A welcoming space for fans.")}</p><div class="room-info-tags"><span>${escapeHtml(room.topic || "Anime")}</span><span>${room.visibility === "private" ? "Invite only" : "Open to everyone"}</span></div>${groupId}<div class="room-info-retention"><span>◷</span><div><strong>Short lived by design</strong><small>Messages stay visible for 12 hours, then they’re deleted automatically.</small></div></div><div class="room-info-retention"><span>✦</span><div><strong>Protect the plot</strong><small>Mark spoilers before you send so fellow fans can reveal them when ready.</small></div></div></div>`;
+    return `<div class="room-info-panel"><span class="room-info-emoji">${escapeHtml(room.emoji || "#")}</span><h2>${escapeHtml(room.name)}</h2><p>${escapeHtml(room.description || "A welcoming space for fans.")}</p><div class="room-info-tags"><span>${escapeHtml(room.topic || "Anime")}</span><span>${room.visibility === "private" ? "Invite only" : "Open to everyone"}</span></div>${groupId}<div class="room-info-retention"><strong>Messages disappear after 12 hours.</strong></div></div>`;
   }
 
   function renderMessages(scrollToBottom = true) {
@@ -169,6 +180,7 @@
       els.messages.innerHTML = `<div class="empty-chat"><div>✧</div><h3>It’s a little quiet in here.</h3><p>Be the first to say hi and make the room feel like home.</p></div>`;
     } else {
       els.messages.innerHTML = `<div class="day-divider"><span>THE LAST 12 HOURS</span></div>${rows.map(renderMessage).join("")}`;
+      hydrateMediaImages();
     }
     if (scrollToBottom) requestAnimationFrame(() => { els.messages.scrollTop = els.messages.scrollHeight; });
   }
@@ -176,7 +188,7 @@
   function renderSuggestedRooms() {
     const choices = state.rooms.filter(room => room.id !== state.activeRoomId && room.id !== "global" && room.visibility === "public").slice(0, 3);
     els.suggestedRooms.innerHTML = choices.length
-      ? choices.map(room => `<button class="suggestion-room" type="button" data-room="${escapeHtml(room.id)}"><span class="suggestion-art" style="--tile:${escapeHtml(room.color || "#f4e8ff")}">${escapeHtml(room.emoji || "✦")}</span><span class="suggestion-copy"><strong>${escapeHtml(room.name)}</strong><small>${escapeHtml(room.topic || "Fans")} · ${escapeHtml(room.online || 1)} here</small></span><span class="suggestion-live">↗</span></button>`).join("")
+      ? choices.map(room => `<button class="suggestion-room" type="button" data-room="${escapeHtml(room.id)}"><span class="suggestion-art" style="--room-color:${escapeHtml(room.color || "#e8e2ff")}">${escapeHtml(room.name.trim().charAt(0).toUpperCase())}</span><span class="suggestion-copy"><strong>${escapeHtml(room.name)}</strong><small>${escapeHtml(room.topic || "Fans")} · ${escapeHtml(room.online || 1)} online</small></span><span class="suggestion-live">↗</span></button>`).join("")
       : `<div class="suggestions-empty">No public groups yet. Create one and start the conversation.</div>`;
   }
 
@@ -190,8 +202,8 @@
       return matchesCategory && matchesQuery;
     });
     els.roomGrid.innerHTML = rooms.length ? rooms.map(room => `<article class="room-card"><div class="room-card-top"><span class="room-card-art" style="--tile:${escapeHtml(room.color || "#f4e8ff")}">${escapeHtml(room.emoji || "✦")}</span><span class="room-card-count"><i></i>${escapeHtml(room.online || 1)} here now</span></div>${room.visibility === "private" ? `<span class="private-lock">⌑ PRIVATE</span>` : ""}<h3>${escapeHtml(room.name)}</h3><p>${escapeHtml(room.description || "Find your people and talk about the things you love.")}</p><div class="room-card-bottom"><span class="topic-chip">${escapeHtml(room.topic || "Anime")}</span><button class="join-room-button" type="button" data-room="${escapeHtml(room.id)}">${room.isMember ? (String(room.id) === String(state.activeRoomId) ? "You’re here ✓" : "Open ↗") : "Join group ↗"}</button></div></article>`).join("") : `<div class="empty-directory"><span>✦</span><strong>No groups found yet.</strong><small>Start one, or search for a group by topic.</small></div>`;
-    const heading = $(".directory-section .section-title h2");
-    if (heading) heading.innerHTML = state.groupFilter === "Private" ? 'Private groups <span class="little-spark">✦</span>' : state.groupFilter === "Public" ? 'Public groups <span class="little-spark">✦</span>' : 'Group chats <span class="little-spark">✦</span>';
+    const heading = $("#directoryHeading");
+    if (heading) heading.textContent = `${state.groupFilter} groups`;
   }
 
   function openDirectory() {
@@ -223,8 +235,6 @@
     }
     state.activeRoomId = room.id;
     state.showInfo = false;
-    $(".chat-tab[data-tab='chat']").classList.add("is-selected");
-    $(".chat-tab[data-tab='about']").classList.remove("is-selected");
     els.chatView.classList.remove("hidden");
     els.directoryView.classList.add("hidden");
     document.querySelectorAll(".nav-item").forEach(button => button.classList.toggle("is-active", button.dataset.view === "live"));
@@ -289,7 +299,7 @@
   async function loadLiveMessages(roomId) {
     if (!state.sb) return;
     const cutoff = new Date(Date.now() - TWELVE_HOURS).toISOString();
-    const { data, error } = await state.sb.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,created_at").eq("room_id", roomId).gte("created_at", cutoff).order("created_at", { ascending: false }).limit(50);
+    const { data, error } = await state.sb.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,created_at").eq("room_id", roomId).gte("created_at", cutoff).order("created_at", { ascending: false }).limit(50);
     if (error) {
       console.error(error);
       showToast("Messages couldn’t load. Please try reconnecting.");
@@ -312,7 +322,7 @@
     const beforeTop = els.messages.scrollTop;
     const cutoff = new Date(Date.now() - TWELVE_HOURS).toISOString();
     const oldest = rows[0];
-    const { data, error } = await state.sb.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,created_at").eq("room_id", roomId).gte("created_at", cutoff).lt("created_at", oldest.created_at).order("created_at", { ascending: false }).limit(50);
+    const { data, error } = await state.sb.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,created_at").eq("room_id", roomId).gte("created_at", cutoff).lt("created_at", oldest.created_at).order("created_at", { ascending: false }).limit(50);
     if (error) {
       showToast("Older messages couldn’t load. Try again in a moment.");
       state.loadingOlder = false;
@@ -335,10 +345,16 @@
     await state.sb.realtime.setAuth();
     const room = state.rooms.find(item => String(item.id) === String(roomId));
     const messages = state.sb.channel(`messages:${roomId}`);
-    messages.on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: `room_id=eq.${roomId}` }, payload => {
+    messages.on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: `room_id=eq.${roomId}` }, payload => {
+      if (payload.eventType === "DELETE") {
+        const list = state.messages[roomId] || [];
+        state.messages[roomId] = list.filter(row => String(row.id) !== String(payload.old?.id));
+        if (String(roomId) === String(state.activeRoomId)) renderMessages(false);
+        return;
+      }
       const row = payload?.new;
       if (!row || Date.now() - new Date(row.created_at).getTime() >= TWELVE_HOURS) return;
-      appendLiveMessage(row);
+      upsertLiveMessage(row);
     });
     const presence = state.sb.channel(`presence:room:${roomId}`, { config: { private: true, presence: { key: state.user.id } } });
     presence.on("presence", { event: "sync" }, () => {
@@ -358,11 +374,84 @@
     });
   }
 
-  function appendLiveMessage(message) {
+  function upsertLiveMessage(message) {
     const list = state.messages[message.room_id] || (state.messages[message.room_id] = []);
-    if (list.some(row => String(row.id) === String(message.id))) return;
-    list.push(message);
-    if (String(message.room_id) === String(state.activeRoomId) && !state.showInfo) renderMessages(true);
+    const existing = list.find(row => String(row.id) === String(message.id));
+    if (existing) Object.assign(existing, message);
+    else list.push(message);
+    if (String(message.room_id) === String(state.activeRoomId) && !state.showInfo) renderMessages(!existing);
+  }
+
+  const appendLiveMessage = upsertLiveMessage;
+
+  function hydrateMediaImages() {
+    if (!state.sb || state.mode !== "live") return;
+    document.querySelectorAll("img[data-media-path]").forEach(image => {
+      const path = image.dataset.mediaPath;
+      if (state.mediaUrls.has(path)) { image.src = state.mediaUrls.get(path); return; }
+      let request = state.mediaRequests.get(path);
+      if (!request) {
+        request = state.sb.storage.from("chat-media").download(path).then(({ data, error }) => {
+          if (error || !data) throw error || new Error("Image unavailable");
+          const url = URL.createObjectURL(data);
+          state.mediaUrls.set(path, url);
+          return url;
+        }).finally(() => state.mediaRequests.delete(path));
+        state.mediaRequests.set(path, request);
+      }
+      request.then(url => { if (image.isConnected) image.src = url; }).catch(() => { if (image.isConnected) image.alt = "This image is no longer available"; });
+    });
+  }
+
+  function cleanupExpiredMediaUrls() {
+    const activePaths = new Set(Object.values(state.messages).flatMap(rows => rows
+      .filter(row => Date.now() - new Date(row.created_at).getTime() < TWELVE_HOURS)
+      .map(row => row.media_path).filter(Boolean)));
+    for (const [path, url] of state.mediaUrls) {
+      if (!activePaths.has(path)) { URL.revokeObjectURL(url); state.mediaUrls.delete(path); }
+    }
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error || new Error("Could not read this file"));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function clearPendingAttachment() {
+    if (state.pendingObjectUrl) URL.revokeObjectURL(state.pendingObjectUrl);
+    state.pendingObjectUrl = null;
+    state.pendingFile = null;
+    els.attachmentThumb.removeAttribute("src");
+    els.attachmentLabel.textContent = "";
+    els.attachmentPreview.classList.add("hidden");
+    els.attachInput.value = "";
+    els.gifInput.value = "";
+  }
+
+  function attachmentMimeType(file) {
+    const byExtension = ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" })[file.name.split(".").pop().toLowerCase()];
+    return file.type || byExtension || "";
+  }
+
+  function selectAttachment(file, requestedKind) {
+    if (!file) return;
+    const type = attachmentMimeType(file);
+    const kind = type === "image/gif" ? "gif" : "image";
+    const allowed = ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(type);
+    const maxBytes = state.mode === "live" ? 6 * 1024 * 1024 : 1024 * 1024;
+    if (!allowed || (requestedKind === "gif" && kind !== "gif")) { showToast(requestedKind === "gif" ? "Choose a GIF file." : "Choose a PNG, JPG, or WebP image."); return; }
+    if (file.size > maxBytes) { showToast(state.mode === "live" ? "Images and GIFs must be 6 MB or smaller." : "Preview attachments must be 1 MB or smaller."); return; }
+    clearPendingAttachment();
+    state.pendingFile = file;
+    state.pendingObjectUrl = URL.createObjectURL(file);
+    els.attachmentThumb.src = state.pendingObjectUrl;
+    els.attachmentLabel.textContent = `${kind === "gif" ? "GIF" : "Image"} · ${file.name}`;
+    els.attachmentPreview.classList.remove("hidden");
+    els.messageInput.focus();
   }
 
   async function claimName(name) {
@@ -396,23 +485,41 @@
 
   async function sendMessage(body) {
     const text = body.trim();
-    if (!text || !state.user) return;
+    const file = state.pendingFile;
+    if ((!text && !file) || !state.user) return false;
+    const mediaType = file ? attachmentMimeType(file) : "";
+    const mediaKind = mediaType === "image/gif" ? "gif" : file ? "image" : null;
     if (state.mode === "live" && state.sb) {
-      const { data, error } = await state.sb.rpc("send_message", { p_room_id: state.activeRoomId, p_body: text, p_is_spoiler: state.spoiler });
+      let mediaPath = null;
+      if (file) {
+        const extension = ({ "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" })[mediaType];
+        mediaPath = `${state.activeRoomId}/${state.user.id}/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await state.sb.storage.from("chat-media").upload(mediaPath, file, { cacheControl: "0", upsert: false, contentType: mediaType });
+        if (uploadError) { showToast("That image couldn’t upload. Try again."); return false; }
+      }
+      const { data, error } = await state.sb.rpc("send_message", { p_room_id: state.activeRoomId, p_body: text, p_is_spoiler: state.spoiler, p_media_path: mediaPath, p_media_kind: mediaKind });
       if (error) {
+        if (mediaPath) await state.sb.storage.from("chat-media").remove([mediaPath]);
         showToast(error.message?.includes("rate") ? "Slow down a sec — let the room catch up." : "That message couldn’t be sent. Try again.");
-        return;
+        return false;
       }
       const row = Array.isArray(data) ? data[0] : data;
-      if (row) appendLiveMessage(row);
+      if (row) upsertLiveMessage(row);
     } else {
-      const row = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, room_id: state.activeRoomId, user_id: "guest", display_name: state.user.display_name, body: text, is_spoiler: state.spoiler, created_at: new Date().toISOString(), reactions: {} };
+      let mediaDataUrl = null;
+      if (file) {
+        try { mediaDataUrl = await readFileAsDataUrl(file); }
+        catch { showToast("That file couldn’t be opened."); return false; }
+      }
+      const row = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, room_id: state.activeRoomId, user_id: "guest", display_name: state.user.display_name, body: text, is_spoiler: state.spoiler, media_data_url: mediaDataUrl, media_kind: mediaKind, created_at: new Date().toISOString(), reactions: {} };
       (state.messages[state.activeRoomId] ||= []).push(row);
       saveLocal();
       renderMessages(true);
     }
+    clearPendingAttachment();
     state.spoiler = false;
     els.spoilerToggle.setAttribute("aria-pressed", "false");
+    return true;
   }
 
   function copyText(text, successMessage) {
@@ -512,9 +619,18 @@
       const emoji = reaction.dataset.reaction || reaction.dataset.quickReaction;
       const message = activeMessages().find(row => String(row.id) === messageId);
       if (!message) return;
+      if (state.mode === "live" && state.sb) {
+        reaction.disabled = true;
+        state.sb.rpc("toggle_message_reaction", { p_message_id: messageId, p_emoji: emoji }).then(({ data, error }) => {
+          if (error) { showToast("That reaction couldn’t be saved. Try again."); return; }
+          message.reactions = data || {};
+          renderMessages(false);
+        }).finally(() => { if (reaction.isConnected) reaction.disabled = false; });
+        return;
+      }
       message.reactions ||= {};
       message.reactions[emoji] = (message.reactions[emoji] || 0) + 1;
-      if (state.mode === "demo") saveLocal();
+      saveLocal();
       renderMessages(false);
       return;
     }
@@ -546,27 +662,53 @@
 
   function bindEvents() {
     document.body.addEventListener("click", event => {
+      if (!event.target.closest("#emojiPicker") && !event.target.closest("#emojiButton")) els.emojiPicker.classList.add("hidden");
       const roomButton = event.target.closest("[data-room]");
       if (roomButton) { setActiveRoom(roomButton.dataset.room); return; }
       const close = event.target.closest("[data-close]");
       if (close) { document.getElementById(close.dataset.close).classList.add("hidden"); return; }
+      const copyId = event.target.closest("[data-copy-room-id]");
+      if (copyId) copyText(copyId.dataset.copyRoomId, `Group ID copied: ${copyId.dataset.copyRoomId}`);
     });
     els.messages.addEventListener("click", handleMessageClick);
     document.querySelectorAll(".nav-item").forEach(button => button.addEventListener("click", () => button.dataset.view === "live" ? setActiveRoom(state.rooms.find(room => room.id === "global")?.id || state.activeRoomId) : openDirectory()));
-    document.querySelectorAll(".chat-tab").forEach(button => button.addEventListener("click", () => {
-      state.showInfo = button.dataset.tab === "about";
-      document.querySelectorAll(".chat-tab").forEach(tab => tab.classList.toggle("is-selected", tab === button));
-      renderMessages(false);
-    }));
     els.nameSuggestions.addEventListener("click", event => { const pick = event.target.closest("[data-name]"); if (!pick) return; els.nameInput.value = pick.dataset.name; document.querySelectorAll(".name-pick").forEach(button => button.classList.toggle("selected", button === pick)); });
     $("#refreshNames").addEventListener("click", renderNameSuggestions);
     $("#nameForm").addEventListener("submit", event => { event.preventDefault(); claimName(els.nameInput.value || state.nameChoices[0]); });
     $("#nameInput").addEventListener("input", () => { els.nameError.textContent = ""; document.querySelectorAll(".name-pick").forEach(button => button.classList.remove("selected")); });
-    $("#messageForm").addEventListener("submit", event => { event.preventDefault(); const value = els.messageInput.value; if (!value.trim()) return; sendMessage(value); els.messageInput.value = ""; els.charCount.textContent = "0/500"; els.messageInput.focus(); });
-    els.messageInput.addEventListener("input", () => { els.charCount.textContent = `${els.messageInput.value.length}/500`; });
+    $("#messageForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      const sent = await sendMessage(els.messageInput.value);
+      if (!sent) return;
+      els.messageInput.value = "";
+      els.messageInput.style.height = "auto";
+      els.charCount.textContent = "0/500";
+      els.messageInput.focus();
+    });
+    els.messageInput.addEventListener("input", () => {
+      els.charCount.textContent = `${els.messageInput.value.length}/500`;
+      els.messageInput.style.height = "auto";
+      els.messageInput.style.height = `${Math.min(els.messageInput.scrollHeight, 150)}px`;
+    });
+    els.messageInput.addEventListener("keydown", event => {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); $("#messageForm").requestSubmit(); }
+    });
     els.spoilerToggle.addEventListener("click", () => { state.spoiler = !state.spoiler; els.spoilerToggle.setAttribute("aria-pressed", String(state.spoiler)); });
-    $("#emojiButton").addEventListener("click", () => { const start = els.messageInput.selectionStart; const before = els.messageInput.value.slice(0, start); const after = els.messageInput.value.slice(els.messageInput.selectionEnd); els.messageInput.value = `${before}✨${after}`; els.messageInput.focus(); els.charCount.textContent = `${els.messageInput.value.length}/500`; });
-    $("#sparkButton").addEventListener("click", () => showToast("A little sparkle for the room ✨"));
+    $("#emojiButton").addEventListener("click", () => { els.emojiPicker.classList.toggle("hidden"); });
+    els.emojiPicker.addEventListener("click", event => {
+      const choice = event.target.closest("[data-emoji]");
+      if (!choice) return;
+      const start = els.messageInput.selectionStart;
+      els.messageInput.setRangeText(choice.dataset.emoji, start, els.messageInput.selectionEnd, "end");
+      els.messageInput.dispatchEvent(new Event("input", { bubbles: true }));
+      els.messageInput.focus();
+      els.emojiPicker.classList.add("hidden");
+    });
+    $("#attachButton").addEventListener("click", () => els.attachInput.click());
+    $("#gifButton").addEventListener("click", () => els.gifInput.click());
+    els.attachInput.addEventListener("change", () => selectAttachment(els.attachInput.files?.[0], "image"));
+    els.gifInput.addEventListener("change", () => selectAttachment(els.gifInput.files?.[0], "gif"));
+    $("#clearAttachment").addEventListener("click", clearPendingAttachment);
     $("#addRoom").addEventListener("click", () => els.createModal.classList.remove("hidden"));
     $("#directoryCreate").addEventListener("click", () => els.createModal.classList.remove("hidden"));
     $("#exploreRooms").addEventListener("click", openDirectory);
@@ -588,16 +730,12 @@
       else url.searchParams.set("room", room.id);
       copyText(url.toString(), room.visibility === "private" ? "Private group link copied ✦" : "Group link copied ✦");
     });
-    document.body.addEventListener("click", event => {
-      const copyId = event.target.closest("[data-copy-room-id]");
-      if (copyId) copyText(copyId.dataset.copyRoomId, `Group ID copied: ${copyId.dataset.copyRoomId}`);
-    });
     $("#profileButton").addEventListener("click", () => { renderNameSuggestions(); els.nameModal.classList.remove("hidden"); });
     $("#inviteForm").addEventListener("submit", event => { event.preventDefault(); joinByInvite($("#inviteInput").value); });
     $("#mobileMenu").addEventListener("click", () => { els.sidebar.classList.add("is-open"); els.mobileScrim.classList.add("is-open"); });
     els.mobileScrim.addEventListener("click", closeSidebar);
     $("#roomSearch").addEventListener("input", renderDirectory);
-    $("#categoryPills").addEventListener("click", event => { const button = event.target.closest("[data-category]"); if (!button) return; state.groupFilter = button.dataset.category; document.querySelectorAll(".category-pill").forEach(pill => pill.classList.toggle("selected", pill === button)); renderDirectory(); });
+    $("#categoryPills").addEventListener("click", event => { const button = event.target.closest("[data-category]"); if (!button) return; state.groupFilter = button.dataset.category; document.querySelectorAll(".filter-tab").forEach(pill => pill.classList.toggle("selected", pill === button)); renderDirectory(); });
     els.messages.addEventListener("scroll", () => {
       if (els.messages.scrollHeight - els.messages.scrollTop - els.messages.clientHeight < 40) $("#newMessagePill").classList.add("hidden");
       if (els.messages.scrollTop < 34) loadOlderMessages();
@@ -629,6 +767,7 @@
     }
     setInterval(() => {
       for (const [roomId, rows] of Object.entries(state.messages)) state.messages[roomId] = rows.filter(row => Date.now() - new Date(row.created_at).getTime() < TWELVE_HOURS);
+      cleanupExpiredMediaUrls();
       if (state.mode === "demo") saveLocal();
       if (!state.showInfo) renderMessages(false);
     }, 60_000);
@@ -636,4 +775,3 @@
 
   boot();
 })();
-

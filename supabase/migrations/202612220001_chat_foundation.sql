@@ -56,9 +56,25 @@ create table if not exists public.messages (
   room_id uuid not null references public.rooms(id) on delete cascade,
   user_id uuid not null references public.profiles(id) on delete cascade,
   display_name text not null check (char_length(display_name) between 3 and 24),
-  body text not null check (char_length(body) between 1 and 500),
+  body text not null default '' check (char_length(body) <= 500),
   is_spoiler boolean not null default false,
+  media_path text,
+  media_kind text check (media_kind in ('image', 'gif')),
+  reactions jsonb not null default '{}'::jsonb check (jsonb_typeof(reactions) = 'object'),
   created_at timestamptz not null default now()
+);
+
+alter table public.messages add column if not exists media_path text;
+alter table public.messages add column if not exists media_kind text;
+alter table public.messages add column if not exists reactions jsonb not null default '{}'::jsonb;
+alter table public.messages alter column body set default '';
+alter table public.messages drop constraint if exists messages_body_check;
+alter table public.messages add constraint messages_body_check check (
+  char_length(body) <= 500 and (char_length(body) >= 1 or media_path is not null)
+);
+alter table public.messages drop constraint if exists messages_media_kind_check;
+alter table public.messages add constraint messages_media_kind_check check (
+  media_kind is null or media_kind in ('image', 'gif')
 );
 
 create index if not exists messages_room_recent_idx on public.messages(room_id, created_at desc);
@@ -83,6 +99,25 @@ create table if not exists public.message_reports (
   unique (message_id, reporter_id)
 );
 
+create table if not exists public.message_reactions (
+  message_id uuid not null references public.messages(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  emoji text not null,
+  created_at timestamptz not null default now(),
+  primary key (message_id, user_id, emoji)
+);
+alter table public.message_reactions drop constraint if exists message_reactions_emoji_check;
+alter table public.message_reactions add constraint message_reactions_emoji_check
+  check (emoji in ('❤️', '😂', '😭', '😳', '😍', '😎', '✨', '🔥', '🙌', '🌸', '⭐', '🍜', '🐱', '🦊', '🤝', '👀', '💜', '☁️', '⚡', '🌙', '🍵', '💎'));
+create index if not exists message_reactions_message_emoji_idx on public.message_reactions(message_id, emoji);
+
+-- Object deletion runs through a scheduled Edge Function using the service
+-- role. This private queue is populated by the message delete trigger below.
+create table if not exists public.expired_chat_media (
+  object_path text primary key,
+  queued_at timestamptz not null default now()
+);
+
 alter table public.profiles enable row level security;
 alter table public.rooms enable row level security;
 alter table public.room_members enable row level security;
@@ -90,6 +125,54 @@ alter table public.room_invites enable row level security;
 alter table public.messages enable row level security;
 alter table public.room_bans enable row level security;
 alter table public.message_reports enable row level security;
+alter table public.message_reactions enable row level security;
+alter table public.expired_chat_media enable row level security;
+revoke all on public.expired_chat_media from anon, authenticated;
+grant select, delete on public.expired_chat_media to service_role;
+
+-- Members can send attached PNG, JPEG, WebP, or GIF files to a private bucket.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('chat-media', 'chat-media', false, 6291456, array['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "chat members can upload chat media" on storage.objects;
+create policy "chat members can upload chat media" on storage.objects
+  for insert to authenticated with check (
+    bucket_id = 'chat-media'
+    and (storage.foldername(name))[2] = (select auth.uid())::text
+    and exists (
+      select 1 from public.rooms r
+      where r.id::text = (storage.foldername(name))[1]
+        and (r.visibility = 'public' or exists (
+          select 1 from public.room_members rm
+          where rm.room_id = r.id and rm.user_id = (select auth.uid())
+        ))
+    )
+  );
+
+drop policy if exists "chat members can read chat media" on storage.objects;
+create policy "chat members can read chat media" on storage.objects
+  for select to authenticated using (
+    bucket_id = 'chat-media'
+    and exists (
+      select 1 from public.messages m
+      join public.rooms r on r.id = m.room_id
+      where m.media_path = name
+        and m.created_at > now() - interval '12 hours'
+        and (r.visibility = 'public' or exists (
+          select 1 from public.room_members rm
+          where rm.room_id = r.id and rm.user_id = (select auth.uid())
+        ))
+    )
+  );
+
+drop policy if exists "chat members can remove their uploads" on storage.objects;
+create policy "chat members can remove their uploads" on storage.objects
+  for delete to authenticated using (
+    bucket_id = 'chat-media'
+    and (storage.foldername(name))[2] = (select auth.uid())::text
+  );
 
 drop policy if exists "members can read public profiles" on public.profiles;
 create policy "members can read public profiles"
@@ -313,7 +396,14 @@ $$;
 
 -- Database-backed message delivery. The advisory lock makes the per-user
 -- two-second send throttle safe when two tabs post at nearly the same time.
-create or replace function public.send_message(p_room_id uuid, p_body text, p_is_spoiler boolean default false)
+drop function if exists public.send_message(uuid, text, boolean);
+create or replace function public.send_message(
+  p_room_id uuid,
+  p_body text,
+  p_is_spoiler boolean default false,
+  p_media_path text default null,
+  p_media_kind text default null
+)
 returns setof public.messages
 language plpgsql
 security definer
@@ -323,10 +413,15 @@ declare
   v_user uuid := auth.uid();
   v_name text;
   v_body text := btrim(coalesce(p_body, ''));
+  v_media_kind text := nullif(p_media_kind, '');
   v_message public.messages%rowtype;
 begin
   if v_user is null then raise exception 'Sign in before chatting'; end if;
-  if char_length(v_body) < 1 or char_length(v_body) > 500 then raise exception 'Messages must be 1–500 characters'; end if;
+  if char_length(v_body) > 500 or (char_length(v_body) < 1 and p_media_path is null) then raise exception 'Write a message or attach an image'; end if;
+  if (p_media_path is null and v_media_kind is not null)
+    or (p_media_path is not null and v_media_kind not in ('image', 'gif')) then
+    raise exception 'That attachment is not supported';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended(v_user::text, 0));
   if exists (
     select 1 from public.messages m
@@ -347,10 +442,81 @@ begin
   select p.display_name into v_name from public.profiles p where p.id = v_user;
   if v_name is null then raise exception 'Choose your club name first'; end if;
 
-  insert into public.messages (room_id, user_id, display_name, body, is_spoiler)
-  values (p_room_id, v_user, v_name, v_body, coalesce(p_is_spoiler, false))
+  if p_media_path is not null and (
+    split_part(p_media_path, '/', 1) <> p_room_id::text
+    or split_part(p_media_path, '/', 2) <> v_user::text
+    or split_part(p_media_path, '/', 3) = ''
+    or not exists (
+      select 1 from storage.objects o
+      where o.bucket_id = 'chat-media' and o.name = p_media_path
+        and ((v_media_kind = 'gif' and o.metadata->>'mimetype' = 'image/gif')
+          or (v_media_kind = 'image' and o.metadata->>'mimetype' in ('image/png', 'image/jpeg', 'image/webp')))
+    )
+  ) then raise exception 'That attachment could not be verified'; end if;
+
+  insert into public.messages (room_id, user_id, display_name, body, is_spoiler, media_path, media_kind)
+  values (p_room_id, v_user, v_name, v_body, coalesce(p_is_spoiler, false), p_media_path, v_media_kind)
   returning * into v_message;
   return next v_message;
+end;
+$$;
+
+create or replace function public.queue_expired_chat_media()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if old.media_path is not null then
+    insert into public.expired_chat_media (object_path) values (old.media_path) on conflict do nothing;
+  end if;
+  return old;
+end;
+$$;
+
+drop trigger if exists messages_queue_expired_chat_media on public.messages;
+create trigger messages_queue_expired_chat_media
+  after delete on public.messages
+  for each row execute function public.queue_expired_chat_media();
+
+create or replace function public.toggle_message_reaction(p_message_id uuid, p_emoji text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid := auth.uid();
+  v_reactions jsonb;
+  v_count integer;
+begin
+  if v_user is null then raise exception 'Sign in before reacting'; end if;
+  if p_emoji not in ('❤️', '😂', '😭', '😳', '😍', '😎', '✨', '🔥', '🙌', '🌸', '⭐', '🍜', '🐱', '🦊', '🤝', '👀', '💜', '☁️', '⚡', '🌙', '🍵', '💎') then
+    raise exception 'That reaction is not supported';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_message_id::text || ':' || v_user::text, 0));
+  select m.reactions into v_reactions
+  from public.messages m join public.rooms r on r.id = m.room_id
+  where m.id = p_message_id and m.created_at > now() - interval '12 hours'
+    and (r.visibility = 'public' or exists (
+      select 1 from public.room_members rm where rm.room_id = r.id and rm.user_id = v_user
+    ))
+  for update of m;
+  if not found then raise exception 'That message has expired or is not available'; end if;
+
+  if exists (select 1 from public.message_reactions mr where mr.message_id = p_message_id and mr.user_id = v_user and mr.emoji = p_emoji) then
+    delete from public.message_reactions mr where mr.message_id = p_message_id and mr.user_id = v_user and mr.emoji = p_emoji;
+  else
+    insert into public.message_reactions (message_id, user_id, emoji)
+    values (p_message_id, v_user, p_emoji) on conflict do nothing;
+  end if;
+  select count(*)::integer into v_count from public.message_reactions mr where mr.message_id = p_message_id and mr.emoji = p_emoji;
+  if v_count > 0 then v_reactions := jsonb_set(coalesce(v_reactions, '{}'::jsonb), array[p_emoji], to_jsonb(v_count), true);
+  else v_reactions := coalesce(v_reactions, '{}'::jsonb) - p_emoji;
+  end if;
+  update public.messages set reactions = v_reactions where id = p_message_id;
+  return v_reactions;
 end;
 $$;
 
@@ -429,7 +595,8 @@ grant execute on function public.create_room(text, text, text, text) to authenti
 grant execute on function public.join_public_room(uuid) to authenticated;
 grant execute on function public.join_private_room(text) to authenticated;
 grant execute on function public.create_room_invite(uuid) to authenticated;
-grant execute on function public.send_message(uuid, text, boolean) to authenticated;
+grant execute on function public.send_message(uuid, text, boolean, text, text) to authenticated;
+grant execute on function public.toggle_message_reaction(uuid, text) to authenticated;
 grant execute on function public.report_message(uuid, text) to authenticated;
 
 insert into public.rooms (slug, name, description, topic, visibility)
@@ -445,4 +612,3 @@ select cron.schedule(
   '* * * * *',
   $$delete from public.messages where created_at <= now() - interval '12 hours'$$
 );
-

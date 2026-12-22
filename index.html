@@ -3,142 +3,93 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#211b55" />
-    <meta name="description" content="Find your people, talk anime live, and make a little room for every fandom." />
-    <title>USA Anime Club — Live chat for anime fans</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+    <meta name="theme-color" content="#f6f7f8" />
+    <meta name="description" content="Live anime chat, group chats, and fan reactions." />
+    <title>USA Anime Club — Anime chat</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
     <div class="app-shell">
       <aside class="sidebar" id="sidebar" aria-label="Main navigation">
-        <a class="brand" href="#global" aria-label="USA Anime Club home">
-          <span class="brand-mark" aria-hidden="true"><span></span><i></i></span>
-          <span class="brand-copy"><strong>USA ANIME CLUB</strong><small>find your people ✦</small></span>
-        </a>
-
-        <div class="side-label">YOUR SPACE</div>
+        <a class="brand" href="#global" aria-label="USA Anime Club home"><span class="brand-mark">ua</span><span class="brand-copy"><strong>USA Anime Club</strong><small>Anime fans, together</small></span></a>
+        <div class="side-label">CHATS</div>
         <nav class="primary-nav">
-          <button class="nav-item is-active" data-view="live"><span class="nav-icon live-icon">◉</span><span>Global chat</span></button>
-          <button class="nav-item" data-view="groups"><span class="nav-icon">▦</span><span>Group chats</span></button>
+          <button class="nav-item is-active" data-view="live"><span class="nav-icon">◎</span><span>Global Chat</span></button>
+          <button class="nav-item" data-view="groups"><span class="nav-icon">▦</span><span>Group Chats</span></button>
         </nav>
-
-        <div class="room-heading"><span class="side-label">YOUR GROUP CHATS</span><button class="icon-button small" id="addRoom" aria-label="Create a group" title="Create a group">＋</button></div>
+        <div class="room-heading"><span class="side-label">YOUR GROUPS</span><button class="icon-button small" id="addRoom" aria-label="Create a group" title="Create a group">+</button></div>
         <div class="room-list" id="roomList"></div>
-
         <div class="sidebar-bottom">
-          <div class="sidebar-note"><span class="note-spark">✦</span><div><strong>Keep it kind.</strong><small>Good vibes, better takes.</small></div></div>
-          <button class="profile-button" id="profileButton">
-            <span class="avatar avatar-me" id="profileAvatar">?</span>
-            <span class="profile-text"><strong id="profileName">Anime fan</strong><small>Guest member</small></span>
-            <span class="profile-more">···</span>
-          </button>
+          <div class="retention-note"><span>12h</span><small>Chat messages clear after 12 hours.</small></div>
+          <button class="profile-button" id="profileButton"><span class="avatar avatar-me" id="profileAvatar">?</span><span class="profile-text"><strong id="profileName">Anime fan</strong><small>Guest</small></span><span class="profile-more">···</span></button>
         </div>
       </aside>
 
       <main class="main-area">
         <header class="topbar">
           <button class="icon-button mobile-menu" id="mobileMenu" aria-label="Open navigation">☰</button>
-          <div class="breadcrumbs"><span>THE CLUB</span><b>/</b><strong id="crumbRoom">Global chat</strong></div>
-          <div class="top-actions">
-            <span class="connection-pill preview" id="connectionBadge">PREVIEW MODE</span>
-            <div class="live-status"><span class="live-dot"></span><span id="topOnline">128</span><span>here now</span></div>
-            <button class="icon-button theme-button" id="sparkButton" aria-label="Send a spark" title="Send a spark">✧</button>
-          </div>
+          <div class="breadcrumbs"><span>CHATS</span><span class="breadcrumb-slash">/</span><strong id="crumbRoom">Global Chat</strong></div>
+          <div class="top-actions"><span class="connection-pill preview" id="connectionBadge">PREVIEW MODE</span><span class="top-presence"><i></i><span id="topOnline">1</span> online</span></div>
         </header>
 
         <section class="chat-layout" id="chatView">
           <div class="chat-column">
-            <div class="room-hero" id="roomHero">
-              <div class="hero-deco hero-deco-one"></div><div class="hero-deco hero-deco-two"></div>
-              <div class="hero-copy">
-                <div class="eyebrow"><span class="pulse-ring"></span><span id="roomEyebrow">THE WHOLE CLUB, RIGHT NOW</span></div>
-                <div class="title-line"><h1 id="roomTitle">Global chat</h1><span class="room-emoji" id="roomEmoji">🌸</span></div>
-                <p id="roomDescription">All anime. All eras. Come as you are.</p>
-                <div class="hero-meta"><span class="meta-chip"><span class="online-stack"><i></i><i></i><i></i></span><strong id="heroOnline">128</strong> fans online</span><span class="meta-chip soft-chip">✦ no sign-up needed</span></div>
-              </div>
-              <div class="hero-sticker" aria-hidden="true"><span>ANIME</span><strong>∞</strong><small>CHAT</small></div>
-            </div>
-
-            <div class="chat-toolbar">
-              <div class="chat-tabs"><button class="chat-tab is-selected" data-tab="chat">Chat <span class="tab-live"></span></button><button class="chat-tab" data-tab="about">Room info</button></div>
-              <div class="toolbar-right"><span class="room-privacy" id="roomPrivacy"><span>◉</span> Public room</span><button class="icon-button share-button" id="shareRoom" aria-label="Share this room" title="Share room">↗</button></div>
-            </div>
-
+            <header class="chat-header">
+              <span class="room-mark" id="roomEmoji">#</span>
+              <div class="room-heading-copy"><div class="room-eyebrow" id="roomEyebrow">GLOBAL CHAT</div><h1 id="roomTitle">Global Chat</h1><p id="roomDescription">A shared chat for every anime fan.</p></div>
+              <div class="chat-header-actions"><span class="room-presence"><i></i><strong id="heroOnline">1</strong> online</span><span class="room-privacy" id="roomPrivacy">Public</span><button class="outline-button" id="shareRoom" aria-label="Share this room">Share</button></div>
+            </header>
             <div class="chat-messages" id="messages" aria-live="polite" aria-relevant="additions text"></div>
             <div class="new-message-pill hidden" id="newMessagePill">↓ New messages</div>
-
-            <div class="composer-wrap">
-              <div class="composer-tools"><span class="composer-hint"><span class="sparkle-mini">✦</span> Be a good senpai. Keep it fun.</span><button class="spoiler-toggle" id="spoilerToggle" aria-pressed="false"><span>▧</span> Mark as spoiler</button></div>
-              <form class="composer" id="messageForm">
-                <button class="emoji-button" type="button" id="emojiButton" aria-label="Add an emoji">☺</button>
+            <form class="composer-wrap" id="messageForm">
+              <div class="attachment-preview hidden" id="attachmentPreview"><img id="attachmentThumb" alt="Attachment preview" /><span id="attachmentLabel"></span><button class="icon-button small" type="button" id="clearAttachment" aria-label="Remove attachment">×</button></div>
+              <div class="composer-row">
+                <button class="composer-tool" type="button" id="attachButton" aria-label="Attach an image" title="Attach an image">＋</button>
+                <button class="composer-tool gif-tool" type="button" id="gifButton" aria-label="Send a GIF from your device" title="Choose a GIF">GIF</button>
                 <label class="sr-only" for="messageInput">Write a message</label>
-                <input id="messageInput" type="text" maxlength="500" placeholder="Say something nice..." autocomplete="off" />
+                <textarea id="messageInput" rows="1" maxlength="500" placeholder="Message the room" autocomplete="off"></textarea>
                 <span class="char-count" id="charCount">0/500</span>
-                <button class="send-button" type="submit"><span>Send</span><b>↗</b></button>
-              </form>
-              <div class="composer-foot"><span>Enter to send <i>·</i> Shift + Enter for a new line</span><span class="expire-note"><span>◷</span> Chats disappear after 12 hours</span></div>
-            </div>
+                <button class="emoji-button" type="button" id="emojiButton" aria-label="Choose an emoji" title="Choose an emoji">☺</button>
+                <button class="send-button" type="submit" aria-label="Send message">Send <span>↑</span></button>
+              </div>
+              <div class="composer-footer"><span>Enter to send · Shift + Enter for a new line</span><button class="spoiler-toggle" id="spoilerToggle" type="button" aria-pressed="false">Mark spoiler</button><span class="expire-note">Messages disappear after 12 hours</span></div>
+              <div class="emoji-picker hidden" id="emojiPicker" aria-label="Choose an emoji">
+                <div class="emoji-picker-heading">Quick emojis</div>
+                <div class="emoji-grid">
+                  <button type="button" data-emoji="😂">😂</button><button type="button" data-emoji="😭">😭</button><button type="button" data-emoji="😳">😳</button><button type="button" data-emoji="😍">😍</button><button type="button" data-emoji="😎">😎</button>
+                  <button type="button" data-emoji="❤️">❤️</button><button type="button" data-emoji="💜">💜</button><button type="button" data-emoji="✨">✨</button><button type="button" data-emoji="🔥">🔥</button><button type="button" data-emoji="🙌">🙌</button>
+                  <button type="button" data-emoji="🌸">🌸</button><button type="button" data-emoji="🌙">🌙</button><button type="button" data-emoji="⭐">⭐</button><button type="button" data-emoji="🍜">🍜</button><button type="button" data-emoji="🐱">🐱</button><button type="button" data-emoji="🦊">🦊</button>
+                </div>
+              </div>
+            </form>
           </div>
-
-          <aside class="right-rail" aria-label="Room details and discover">
-            <div class="rail-card now-card">
-              <div class="rail-heading"><div><span class="rail-kicker">THE ROOM IS</span><h2>in its feels ✨</h2></div><span class="mood-badge">LIVE</span></div>
-              <div class="mood-meter"><span style="--w:76%;--c:#ff7b76"></span><span style="--w:55%;--c:#bd8cff"></span><span style="--w:38%;--c:#61d5dc"></span><span style="--w:64%;--c:#ffce58"></span><span style="--w:44%;--c:#8cdbb5"></span></div>
-              <div class="mood-caption"><span>good energy all around</span><strong>76%</strong></div>
-              <div class="rail-divider"></div>
-              <div class="mini-members"><div class="mini-avatars"><span>🐸</span><span>🌙</span><span>🦊</span><span>✦</span></div><span><strong id="railOnline">128</strong> fans hanging out</span></div>
-            </div>
-
-            <div class="rail-card discover-card">
-              <div class="rail-heading"><div><span class="rail-kicker">FIND YOUR NEXT CORNER</span><h2>Groups to hop into</h2></div><button class="text-button" id="exploreRooms">See all <span>↗</span></button></div>
-              <div class="suggested-rooms" id="suggestedRooms"></div>
-            </div>
-
-            <div class="rail-card club-rules">
-              <div class="rules-icon">💌</div><div><strong>Club rule #1</strong><p>Protect the plot. Use spoiler tags so everyone can enjoy the story.</p></div>
-            </div>
-            <div class="rail-foot"><span>MADE FOR FANS, BY FANS</span><span>✦</span></div>
+          <aside class="right-rail" aria-label="Group chats and chat details">
+            <section class="rail-section"><div class="rail-title-row"><div><div class="side-label">PUBLIC GROUPS</div><h2>Find your people</h2></div><button class="text-link" id="exploreRooms">See all</button></div><div class="suggested-rooms" id="suggestedRooms"></div></section>
+            <section class="rail-section room-guidance"><div class="side-label">ROOM NOTES</div><p>Keep the chat kind. Mark fresh story details as spoilers.</p><p>Messages and attached media are removed after 12 hours.</p></section>
           </aside>
         </section>
 
         <section class="directory-view hidden" id="directoryView">
-          <div class="directory-hero"><div class="directory-orbit">✦</div><div class="eyebrow">YOUR PEOPLE ARE IN HERE</div><h1>Group <span>chats.</span></h1><p>Create a public group or keep it private with an invite link. Choose any anime topic.</p><div class="directory-actions"><label class="directory-search"><span>⌕</span><input id="roomSearch" type="search" placeholder="Search groups or topics..." /></label><button class="join-button" id="joinGroup">↗ Join with link or ID</button><button class="create-button" id="directoryCreate">＋ Create a group</button></div></div>
-          <div class="category-pills" id="categoryPills"><button class="category-pill selected" data-category="All">✦ All groups</button><button class="category-pill" data-category="Public">◉ Public</button><button class="category-pill" data-category="Private">⌑ Private</button></div>
-          <div class="directory-section"><div class="section-title"><div><span class="rail-kicker">OPEN ROOMS TO JOIN</span><h2>Group chats <span class="little-spark">✦</span></h2></div><span class="section-caption">Your groups, your topics</span></div><div class="room-grid" id="roomGrid"></div></div>
+          <div class="directory-top"><div><div class="side-label">GROUP CHATS</div><h1>Find a group</h1><p>Join a public chat, or start a private group for your fandom.</p></div><button class="primary-button" id="directoryCreate">Create a group</button></div>
+          <div class="directory-actions"><label class="directory-search"><span>⌕</span><input id="roomSearch" type="search" placeholder="Search groups and topics" /></label><button class="outline-button" id="joinGroup">Join with link or ID</button></div>
+          <div class="filter-tabs" id="categoryPills"><button class="filter-tab selected" data-category="All">All groups</button><button class="filter-tab" data-category="Public">Public</button><button class="filter-tab" data-category="Private">Private</button></div>
+          <div class="directory-section"><div class="section-title"><h2 id="directoryHeading">All groups</h2><span class="section-caption">Public groups can be joined by anyone.</span></div><div class="room-grid" id="roomGrid"></div></div>
         </section>
       </main>
     </div>
 
+    <input class="hidden" id="attachInput" type="file" accept="image/png,image/jpeg,image/webp" />
+    <input class="hidden" id="gifInput" type="file" accept="image/gif,.gif" />
+
     <div class="modal-backdrop" id="nameModal" role="dialog" aria-modal="true" aria-labelledby="nameTitle">
-      <div class="modal name-modal">
-        <button class="modal-close hidden" id="closeName" aria-label="Close">×</button>
-        <div class="modal-art"><span class="art-star star-a">✦</span><span class="art-star star-b">✦</span><span class="art-koi">猫</span><span class="art-sun"></span></div>
-        <div class="modal-content"><div class="eyebrow">WELCOME TO YOUR NEW HAPPY PLACE</div><h2 id="nameTitle">First, pick your <span>club name.</span></h2><p>Be whoever you want. You can change it later.</p>
-          <div class="suggestions-label">A LITTLE INSPIRATION <button type="button" id="refreshNames">shuffle ↻</button></div>
-          <div class="name-suggestions" id="nameSuggestions"></div>
-          <div class="or-line"><span>or make up your own</span></div>
-          <form id="nameForm" class="name-form"><label class="name-input-wrap"><span>@</span><input id="nameInput" maxlength="24" placeholder="Your unique name" autocomplete="nickname" /></label><button type="submit" class="primary-button">Join the club <span>↗</span></button></form>
-          <div class="name-error" id="nameError" role="alert"></div>
-          <div class="privacy-hint"><span>✦</span> No email, no pressure. Just good conversations.</div>
-        </div>
-      </div>
+      <div class="modal name-modal"><button class="modal-close hidden" id="closeName" aria-label="Close">×</button><div class="modal-content"><div class="side-label">WELCOME TO USA ANIME CLUB</div><h2 id="nameTitle">Choose a chat name</h2><p>Pick a suggestion or use a name of your own.</p><div class="suggestions-label">SUGGESTED NAMES <button type="button" id="refreshNames">Shuffle</button></div><div class="name-suggestions" id="nameSuggestions"></div><div class="or-line"><span>or make up your own</span></div><form id="nameForm" class="name-form"><label class="sr-only" for="nameInput">Your chat name</label><input id="nameInput" maxlength="24" placeholder="Your chat name" autocomplete="nickname" /><button type="submit" class="primary-button">Join chat</button></form><div class="name-error" id="nameError" role="alert"></div><div class="privacy-hint">No account details needed. Pick a name and join.</div></div></div>
     </div>
 
-    <div class="modal-backdrop hidden" id="createModal" role="dialog" aria-modal="true" aria-labelledby="createTitle">
-      <div class="modal create-modal"><button class="modal-close" data-close="createModal" aria-label="Close">×</button><div class="create-modal-head"><div class="create-icon">✦</div><div><div class="eyebrow">MAKE A LITTLE SPACE FOR YOUR FANDOM</div><h2 id="createTitle">Create a room</h2></div></div>
-        <form id="createRoomForm" class="create-form"><label>Group name<input id="createRoomName" maxlength="48" required placeholder="e.g. Frieren episode theories" /></label><label>Topic<input id="createRoomTopic" maxlength="48" required placeholder="What do you want to chat about?" /></label><label>What’s the vibe?<textarea id="createRoomDescription" maxlength="180" rows="2" placeholder="Tell people what this group is for..."></textarea></label><label>Who can join?<select id="createRoomVisibility"><option value="public">Public · anyone can hop in</option><option value="private">Private · invite link/code only</option></select></label><div class="modal-actions"><button type="button" class="secondary-button" data-close="createModal">Maybe later</button><button type="submit" class="primary-button">Create group <span>↗</span></button></div></form>
-      </div>
-    </div>
+    <div class="modal-backdrop hidden" id="createModal" role="dialog" aria-modal="true" aria-labelledby="createTitle"><div class="modal create-modal"><button class="modal-close" data-close="createModal" aria-label="Close">×</button><div class="modal-heading"><div class="side-label">GROUP CHATS</div><h2 id="createTitle">Create a group</h2><p>Pick a name, topic, and who can join.</p></div><form id="createRoomForm" class="create-form"><label>Group name<input id="createRoomName" maxlength="48" required placeholder="e.g. Frieren episode chat" /></label><label>Topic<input id="createRoomTopic" maxlength="48" required placeholder="What will you talk about?" /></label><label>Description<textarea id="createRoomDescription" maxlength="180" rows="3" placeholder="Tell people what this group is for"></textarea></label><label>Privacy<select id="createRoomVisibility"><option value="public">Public · anyone can join</option><option value="private">Private · invite link or code</option></select></label><div class="modal-actions"><button type="button" class="secondary-button" data-close="createModal">Cancel</button><button type="submit" class="primary-button">Create group</button></div></form></div></div>
 
-    <div class="modal-backdrop hidden" id="inviteModal" role="dialog" aria-modal="true" aria-labelledby="inviteTitle"><div class="modal invite-modal"><button class="modal-close" data-close="inviteModal" aria-label="Close">×</button><div class="invite-stamp">✉</div><div class="eyebrow">COME ON IN</div><h2 id="inviteTitle">Join a group chat.</h2><p>Paste a group link, invite code, or public group ID.</p><form id="inviteForm" class="invite-form"><input id="inviteInput" placeholder="Group link, code, or ID" required /><button class="primary-button">Join group <span>↗</span></button></form><div class="name-error" id="inviteError" role="alert"></div></div></div>
+    <div class="modal-backdrop hidden" id="inviteModal" role="dialog" aria-modal="true" aria-labelledby="inviteTitle"><div class="modal invite-modal"><button class="modal-close" data-close="inviteModal" aria-label="Close">×</button><div class="side-label">GROUP CHATS</div><h2 id="inviteTitle">Join a group</h2><p>Paste a public group link or ID, or a private invite link or code.</p><form id="inviteForm" class="invite-form"><label class="sr-only" for="inviteInput">Group link, ID, or invite code</label><input id="inviteInput" placeholder="Paste link, ID, or code" required /><button class="primary-button">Join group</button></form><div class="name-error" id="inviteError" role="alert"></div></div></div>
 
-    <div class="toast" id="toast" role="status"></div>
-    <div class="mobile-scrim" id="mobileScrim"></div>
-    <script src="config.js"></script>
-    <script src="app.js"></script>
+    <div class="toast" id="toast" role="status"></div><div class="mobile-scrim" id="mobileScrim"></div>
+    <script src="config.js"></script><script src="app.js"></script>
   </body>
 </html>
-
