@@ -335,6 +335,15 @@ def send_message(room_id, user_id, data):
     if media_path and not str(media_path).startswith(f"{room_id}/{user_id}/"):
         raise ChatError("That attachment does not belong to your account.", 403)
     now_seconds = int(time.time())
+    if media_path:
+        media = table.get_item(Key={"pk": f"MEDIA#{media_path}", "sk": "META"}).get("Item")
+        if (
+            not media
+            or media.get("user_id") != user_id
+            or media.get("room_id") != room_id
+            or media.get("expires_at", 0) <= now_seconds
+        ):
+            raise ChatError("Upload that attachment again before sending.", 400)
     try:
         table.update_item(
             Key={"pk": f"USER#{user_id}", "sk": "PROFILE"},
@@ -351,6 +360,7 @@ def send_message(room_id, user_id, data):
     item = {
         "pk": f"ROOM#{room_id}", "sk": f"MSG#{created}#{message_id}",
         "gsi2pk": f"MESSAGE#{message_id}", "gsi2sk": f"ROOM#{room_id}",
+        "gsi3pk": "EXPIRY", "gsi3sk": f"{now_seconds + MESSAGE_TTL:010d}#ROOM#{room_id}#MSG#{created}#{message_id}",
         "entity": "message", "id": message_id, "room_id": room_id,
         "user_id": user_id, "display_name": profile["display_name"],
         "body": body, "is_spoiler": bool(data.get("is_spoiler")),
@@ -361,9 +371,14 @@ def send_message(room_id, user_id, data):
     if media_path:
         table.update_item(
             Key={"pk": f"MEDIA#{media_path}", "sk": "META"},
-            UpdateExpression="SET expires_at = :expires, message_id = :id, #entity = :entity",
+            UpdateExpression="SET expires_at = :expires, gsi3sk = :expiry_key, message_id = :id, #entity = :entity",
             ExpressionAttributeNames={"#entity": "entity"},
-            ExpressionAttributeValues={":expires": now_seconds + MESSAGE_TTL, ":id": message_id, ":entity": "media"}
+            ExpressionAttributeValues={
+                ":expires": now_seconds + MESSAGE_TTL,
+                ":expiry_key": f"{now_seconds + MESSAGE_TTL:010d}#MEDIA#{media_path}#META",
+                ":id": message_id,
+                ":entity": "media"
+            }
         )
     message = clean_message(item)
     try:
@@ -532,23 +547,32 @@ def handle_api(event):
         if int(body.get("size", 0)) > 6 * 1024 * 1024:
             raise ChatError("Images and GIFs must be 6 MB or smaller.", 413)
         require_member(str(body["room_id"]), user_id)
-        url = s3.generate_presigned_url(
-            "put_object", Params={
-                "Bucket": os.environ["MEDIA_BUCKET"], "Key": path_key,
-                "ContentType": content_type
-            }, ExpiresIn=120
+        upload = s3.generate_presigned_post(
+            Bucket=os.environ["MEDIA_BUCKET"],
+            Key=path_key,
+            Fields={"Content-Type": content_type},
+            Conditions=[
+                {"Content-Type": content_type},
+                ["content-length-range", 1, 6 * 1024 * 1024]
+            ],
+            ExpiresIn=120
         )
+        expires_at = int(time.time()) + MESSAGE_TTL
         table.put_item(Item={
             "pk": f"MEDIA#{path_key}", "sk": "META", "entity": "media",
             "path": path_key, "user_id": user_id, "room_id": body["room_id"],
-            "expires_at": int(time.time()) + MESSAGE_TTL
+            "gsi3pk": "EXPIRY", "gsi3sk": f"{expires_at:010d}#MEDIA#{path_key}#META",
+            "expires_at": expires_at
         })
-        return response(200, {"upload_url": url})
+        return response(200, {"upload_url": upload["url"], "fields": upload["fields"]})
     if path == "/api/media/download" and method == "GET":
         from urllib.parse import parse_qs
         key = (parse_qs(event.get("rawQueryString", "")).get("path") or [""])[0]
         room_id = key.split("/", 1)[0]
         require_member(room_id, user_id)
+        media = table.get_item(Key={"pk": f"MEDIA#{key}", "sk": "META"}).get("Item")
+        if not media or media.get("expires_at", 0) <= int(time.time()):
+            raise ChatError("That attachment has expired or was removed.", 404)
         url = s3.generate_presigned_url(
             "get_object", Params={"Bucket": os.environ["MEDIA_BUCKET"], "Key": key},
             ExpiresIn=120
@@ -561,6 +585,7 @@ def handle_api(event):
         if not key.startswith(f"{room_id}/{user_id}/"):
             raise ChatError("That attachment does not belong to your account.", 403)
         s3.delete_object(Bucket=os.environ["MEDIA_BUCKET"], Key=key)
+        table.delete_item(Key={"pk": f"MEDIA#{key}", "sk": "META"})
         return response(200, {"ok": True})
     raise ChatError("Route not found.", 404)
 
@@ -584,14 +609,13 @@ def lambda_authorizer(event):
 
 def purge_expired():
     now = int(time.time())
-    scan_args = {
-        "FilterExpression": "expires_at <= :now AND (entity = :message OR entity = :media)",
-        "ExpressionAttributeValues": {":now": now, ":message": "message", ":media": "media"},
-        "ProjectionExpression": "pk, sk, entity, id, media_path, path"
+    query_args = {
+        "IndexName": "ByExpiry",
+        "KeyConditionExpression": Key("gsi3pk").eq("EXPIRY") & Key("gsi3sk").lte(f"{now:010d}#\uffff")
     }
     deleted_messages = 0
     while True:
-        page = table.scan(**scan_args)
+        page = table.query(**query_args)
         for item in page.get("Items", []):
             if item.get("entity") == "message":
                 media_path = item.get("media_path")
@@ -609,7 +633,7 @@ def purge_expired():
         start = page.get("LastEvaluatedKey")
         if not start:
             break
-        scan_args["ExclusiveStartKey"] = start
+        query_args["ExclusiveStartKey"] = start
     return deleted_messages
 
 

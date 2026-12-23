@@ -56,7 +56,8 @@
   class Channel {
     constructor(name) {
       this.name = name; this.closed = false; this.messageCallback = null; this.presenceCallback = null;
-      this.socket = null; this.timer = null; this.retry = 0; this.status = () => {};
+      this.socket = null; this.reconnectTimer = null; this.presenceTimer = null; this.heartbeatTimer = null;
+      this.retry = 0; this.status = () => {};
       this.id = crypto.randomUUID().replace(/-/g, ""); this.presence = {};
     }
     on(type, _filter, fn) {
@@ -94,6 +95,9 @@
           this.retry = 0; this.status("SUBSCRIBED");
         } else if (msg.type === "subscribe_error" || msg.type === "broadcast_error") {
           this.status("CHANNEL_ERROR");
+          if (msg.type === "subscribe_error") {
+            try { ws.close(4001, "Subscription failed"); } catch { /* reconnect on close */ }
+          }
         } else if (msg.type === "data") {
           for (const eventValue of (Array.isArray(msg.event) ? msg.event : [msg.event])) {
             try {
@@ -109,7 +113,7 @@
         if (this.closed) return;
         this.status("TIMED_OUT");
         const wait = Math.min(15000, 500 * (2 ** Math.min(this.retry++, 5))) + Math.random() * 400;
-        this.timer = setTimeout(() => this.connect(), wait);
+        this.reconnectTimer = setTimeout(() => this.connect(), wait);
       };
     }
     async syncPresence() {
@@ -121,7 +125,7 @@
         for (let i = 0; i < count; i++) this.presence["online-" + i] = [{ user_id: "online-" + i }];
         this.presenceCallback?.({ event: "sync" });
       } catch { /* leave chat connected when presence is briefly unavailable */ }
-      this.timer = setTimeout(() => this.syncPresence(), 15000);
+      this.presenceTimer = setTimeout(() => this.syncPresence(), 15000);
     }
     presenceState() { return this.presence; }
     async track(info) {
@@ -129,11 +133,14 @@
       const room = encodeURIComponent(this.name.slice("presence:room:".length));
       const ping = () => call("/api/rooms/" + room + "/presence", { method: "PUT", body: info }).catch(() => {});
       await ping();
-      clearInterval(this.timer);
-      this.timer = setInterval(ping, 30000);
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = setInterval(ping, 30000);
     }
     close() {
-      this.closed = true; clearTimeout(this.timer); clearInterval(this.timer);
+      this.closed = true;
+      clearTimeout(this.reconnectTimer);
+      clearTimeout(this.presenceTimer);
+      clearInterval(this.heartbeatTimer);
       if (this.socket) {
         try { this.socket.close(); } catch { /* already closed */ }
       }
@@ -163,7 +170,10 @@
             const grant = await call("/api/media/upload", {
               method: "POST", body: { path, room_id: room, content_type: contentType, size: file.size }
             });
-            const result = await fetch(grant.upload_url, { method: "PUT", headers: { "content-type": contentType }, body: file });
+            const payload = new FormData();
+            for (const [key, value] of Object.entries(grant.fields || {})) payload.append(key, value);
+            payload.append("file", file);
+            const result = await fetch(grant.upload_url, { method: "POST", body: payload });
             if (!result.ok) throw new ChatError("The attachment could not be uploaded.", result.status);
             return { data: { path }, error: null };
           } catch (error) { return { data: null, error: compatError(error) }; }
