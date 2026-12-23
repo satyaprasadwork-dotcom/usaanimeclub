@@ -15,8 +15,12 @@ for (const file of publicFiles.filter(file => file !== "config.js")) {
 const chatApiUrl = process.env.USAA_CHAT_API_URL?.trim() || "";
 const eventsApiId = process.env.USAA_EVENTS_API_ID?.trim() || "";
 const region = process.env.USAA_AWS_REGION?.trim() || "ap-south-1";
+const environment = process.env.USAA_ENVIRONMENT?.trim().toLowerCase() || "";
 if (Boolean(chatApiUrl) !== Boolean(eventsApiId)) {
   throw new Error("Set both USAA_CHAT_API_URL and USAA_EVENTS_API_ID, or neither.");
+}
+if (environment === "production" && (!chatApiUrl || !eventsApiId)) {
+  throw new Error("Production builds require USAA_CHAT_API_URL and USAA_EVENTS_API_ID.");
 }
 
 const localConfigPath = resolve(projectRoot, "config.js");
