@@ -1,5 +1,6 @@
 {
   "name": "usaanimeclub",
+  "spa_fallback": "/index.html",
   "deploy": {
     "build": "node scripts/build-amplify.mjs",
     "output_directory": "dist"
@@ -9,4 +10,3 @@
     "production": {}
   }
 }
-
