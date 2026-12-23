@@ -3,5 +3,6 @@ outputs/
 README.md
 .htaccess
 config.example.js
+config.js
 serve.mjs
 
