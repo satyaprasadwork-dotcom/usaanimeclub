@@ -7,7 +7,7 @@ const outputDirectory = resolve(projectRoot, "dist");
 
 await mkdir(outputDirectory, { recursive: true });
 
-const publicFiles = ["index.html", "styles.css", "app.js", "aws-chat-client.js", "robots.txt", "sitemap.xml", "llms.txt", "favicon.svg", "config.js"];
+const publicFiles = ["index.html", "styles.css", "app.js", "aws-chat-client.js", "robots.txt", "sitemap.xml", "llms.txt", "favicon.svg", "social-card.svg", "social-card.png", "config.js"];
 for (const file of publicFiles.filter(file => file !== "config.js")) {
   await copyFile(resolve(projectRoot, file), resolve(outputDirectory, file));
 }
@@ -47,5 +47,19 @@ await copyFile(
   resolve(outputDirectory, "guides", "index.html")
 );
 
+for (const file of [
+  "guides/watch-party/index.html",
+  "guides/spoiler-chat/index.html",
+  "privacy/index.html",
+  "terms/index.html",
+  "community-guidelines/index.html",
+  "moderation/index.html"
+]) {
+  const destination = resolve(outputDirectory, file);
+  await mkdir(dirname(destination), { recursive: true });
+  await copyFile(resolve(projectRoot, file), destination);
+}
+
 console.log(`Amplify static output ready: ${outputDirectory}`);
+
 

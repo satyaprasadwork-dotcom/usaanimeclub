@@ -8,6 +8,7 @@ param(
 $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $templatePath = Join-Path $projectRoot "aws-backend\template.json"
+$operationsTemplatePath = Join-Path $projectRoot "aws-backend\operations-template.json"
 $handlerPath = Join-Path $projectRoot "aws-backend\handler.py"
 $authorizerPath = Join-Path $projectRoot "aws-backend\authorizer.py"
 $workPath = Join-Path $projectRoot "work"
@@ -30,7 +31,13 @@ if ($LASTEXITCODE -ne 0) { throw "Could not read the backend stack outputs." }
 $outputs = $outputsJson | ConvertFrom-Json
 $apiUrl = ($outputs | Where-Object OutputKey -eq "ChatApiUrl").OutputValue
 $eventsApiId = ($outputs | Where-Object OutputKey -eq "EventsApiId").OutputValue
-if (-not $apiUrl -or -not $eventsApiId) { throw "The backend stack did not return the expected endpoints." }
+$restApiName = ($outputs | Where-Object OutputKey -eq "RestApiName").OutputValue
+$chatHandlerName = ($outputs | Where-Object OutputKey -eq "ChatHandlerName").OutputValue
+if (-not $apiUrl -or -not $eventsApiId -or -not $restApiName -or -not $chatHandlerName) { throw "The backend stack did not return the expected endpoints and monitoring identifiers." }
+
+$operationsStackName = "usaanimeclub-operations-$Environment"
+& aws cloudformation deploy --stack-name $operationsStackName --template-file $operationsTemplatePath --parameter-overrides "Environment=$Environment" "ChatHandlerName=$chatHandlerName" "RestApiName=$restApiName" --region $Region --profile $Profile --no-fail-on-empty-changeset --tags Product=usaanimeclub Environment=$Environment
+if ($LASTEXITCODE -ne 0) { throw "CloudWatch operations stack deployment failed." }
 
 & aws amplifygen3 var set USAA_CHAT_API_URL $apiUrl --app $appName --env $Environment --region $Region --profile $Profile
 if ($LASTEXITCODE -ne 0) { throw "Could not set the $Environment chat API URL in Amplify." }
@@ -44,4 +51,5 @@ if ($LASTEXITCODE -ne 0) { throw "Could not set the $Environment build environme
 Write-Output "$Environment backend and Amplify variables are ready."
 Write-Output "Chat API: $apiUrl"
 Write-Output "AppSync Events API ID: $eventsApiId"
+
 

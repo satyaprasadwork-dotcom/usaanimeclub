@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title description">
+  <title id="title">USA Anime Club — Anime fans, together</title>
+  <desc id="description">A bold violet and coral graphic inviting anime fans into live chat and group rooms.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#231b39"/><stop offset="1" stop-color="#4d326b"/></linearGradient>
+    <linearGradient id="coral" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff907c"/><stop offset="1" stop-color="#f15f70"/></linearGradient>
+    <pattern id="grid" width="42" height="42" patternUnits="userSpaceOnUse"><path d="M42 0H0V42" fill="none" stroke="#fff" stroke-opacity=".055"/></pattern>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/><rect width="1200" height="630" fill="url(#grid)"/>
+  <path d="M770-90c158 58 315 80 511 26v367c-193 88-352 65-511 1z" fill="#7f5bc5" opacity=".22"/>
+  <path d="M830 470c116-91 243-112 370-71v235H830z" fill="#ef7087" opacity=".2"/>
+  <g transform="translate(78 76)">
+    <rect width="62" height="62" rx="18" fill="url(#coral)"/><text x="31" y="42" text-anchor="middle" font-family="Arial,sans-serif" font-size="25" font-weight="800" fill="#2b1d39">ua</text>
+    <text x="82" y="27" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="1.7" fill="#fff">USA ANIME CLUB</text>
+    <text x="82" y="49" font-family="Arial,sans-serif" font-size="13" letter-spacing=".8" fill="#d7c9e8">ANIME FANS, TOGETHER</text>
+  </g>
+  <g transform="translate(82 214)">
+    <rect x="0" y="4" width="14" height="14" rx="4" fill="#ff907c"/><rect x="23" y="4" width="14" height="14" rx="4" fill="#85dbc9"/><rect x="46" y="4" width="14" height="14" rx="4" fill="#edca79"/>
+    <text x="0" y="104" font-family="Arial,sans-serif" font-size="72" font-weight="800" letter-spacing="-3" fill="#fff">Find your</text>
+    <text x="0" y="184" font-family="Arial,sans-serif" font-size="72" font-weight="800" letter-spacing="-3" fill="#ffb08f">anime people.</text>
+    <text x="3" y="237" font-family="Arial,sans-serif" font-size="21" fill="#e3d9ec">Live chat, fandom rooms, and spoiler-aware conversations.</text>
+  </g>
+  <g transform="translate(830 218) rotate(6)">
+    <rect x="0" y="0" width="282" height="208" rx="26" fill="#fff"/>
+    <rect x="18" y="18" width="246" height="39" rx="11" fill="#f2eef6"/>
+    <circle cx="40" cy="37" r="10" fill="#f1767f"/><rect x="59" y="30" width="103" height="7" rx="3.5" fill="#3b3150"/><rect x="59" y="42" width="63" height="5" rx="2.5" fill="#b6aebe"/>
+    <rect x="20" y="75" width="157" height="40" rx="15" fill="#f4eaf2"/><circle cx="39" cy="95" r="9" fill="#7bbeb0"/><rect x="56" y="88" width="96" height="6" rx="3" fill="#51475d"/><rect x="56" y="101" width="68" height="5" rx="2.5" fill="#9991a1"/>
+    <rect x="100" y="127" width="162" height="42" rx="15" fill="#e6dfff"/><circle cx="119" cy="148" r="9" fill="#9676d4"/><rect x="137" y="140" width="100" height="6" rx="3" fill="#51475d"/><rect x="137" y="153" width="75" height="5" rx="2.5" fill="#9991a1"/>
+    <rect x="20" y="181" width="195" height="10" rx="5" fill="#eae7ed"/>
+  </g>
+  <g transform="translate(911 481)"><circle r="4" fill="#ff907c"/><circle cx="18" cy="0" r="4" fill="#85dbc9"/><circle cx="36" cy="0" r="4" fill="#edca79"/><text x="52" y="5" font-family="Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="1.2" fill="#e9e0f0">JOIN THE CONVERSATION</text></g>
+  <text x="82" y="577" font-family="Arial,sans-serif" font-size="14" fill="#c8bbd7">usaanimeclub.com</text>
+</svg>
+

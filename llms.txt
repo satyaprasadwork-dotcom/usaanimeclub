@@ -6,6 +6,11 @@
 
 - [USA Anime Club](https://usaanimeclub.com/): Join the anime chat and find answers about guest names, groups, shared media, and message retention.
 - [Chat guides](https://usaanimeclub.com/guides/): Instructions for joining rooms, sharing invites, sending images or GIFs, marking spoilers, and reading recent history.
+- [Watch-party chat guide](https://usaanimeclub.com/guides/watch-party/): Room setup, invite rules, and spoiler boundaries for a shared watch night.
+- [Spoiler-safe chat guide](https://usaanimeclub.com/guides/spoiler-chat/): Practical room and message habits for fans watching at different speeds.
+- [Privacy](https://usaanimeclub.com/privacy/): Guest data, analytics, retention, export, and deletion controls.
+- [Terms](https://usaanimeclub.com/terms/): Age requirement and terms for using chat and group rooms.
+- [Community guidelines](https://usaanimeclub.com/community-guidelines/): Expectations for respectful and spoiler-aware conversation.
 - [Finding or creating a group](https://usaanimeclub.com/guides/#find-a-group): How public and private anime group rooms work.
 - [Spoilers and chat history](https://usaanimeclub.com/guides/#spoilers-and-history): Spoiler controls and the 12-hour message window.
 
@@ -15,6 +20,8 @@
 - Public groups can be browsed and joined. Private groups require an invite link or code and are not listed in the public directory.
 - Chat supports text, emoji reactions, spoiler marking, PNG, JPEG, WebP, and GIF attachments up to 6 MB.
 - Messages and attached media are available for 12 hours, then removed.
+- User reports are retained for up to 30 days for moderator review, then removed.
+- The service is for visitors aged 13 and older.
 - There is no external GIF search catalog; GIFs are uploaded from a visitor's device.
 
 ## Content boundaries
@@ -26,3 +33,4 @@
 ## Source
 
 - [GitHub repository](https://github.com/satyaprasadwork-dotcom/usaanimeclub): Public source code for the site and its chat backend.
+

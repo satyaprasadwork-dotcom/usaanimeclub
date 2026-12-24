@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><meta name="robots" content="noindex,nofollow" /><meta name="theme-color" content="#f6f3f8" />
+    <title>Moderator Review | USA Anime Club</title><link rel="stylesheet" href="/styles.css?v=20261224-privacy1" /><script src="/config.js"></script>
+  </head>
+  <body><header class="guides-nav"><a class="brand" href="/" aria-label="USA Anime Club home"><span class="brand-mark">ua</span><span class="brand-copy"><strong>USA Anime Club</strong><small>Moderator console</small></span></a><a class="guides-nav-link" href="/">Back to chat <span aria-hidden="true">↗</span></a></header>
+    <main class="policy-main"><div class="guides-kicker">MODERATOR REVIEW</div><h1>Report queue.</h1><p class="policy-lede">Review recent community reports. Removed messages disappear from the room; dismissed reports leave the message in place.</p>
+      <form class="moderator-key-form" id="keyForm"><label class="sr-only" for="moderatorKey">Moderator access key</label><input id="moderatorKey" type="password" autocomplete="off" data-clarity-mask="true" placeholder="Moderator access key" required /><button class="primary-button" type="submit">Open queue</button><button class="secondary-button" id="signOut" type="button">Sign out</button></form>
+      <p class="data-tool-status" id="queueStatus" role="status"></p><section id="reportList" aria-live="polite"></section>
+    </main>
+    <script>
+      (() => {
+        const base = String(window.USAA_CONFIG?.chatApiUrl || "").replace(/\/+$/, "");
+        const input = document.getElementById("moderatorKey");
+        const list = document.getElementById("reportList");
+        const status = document.getElementById("queueStatus");
+        const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[char]));
+        const load = async () => {
+          const key = input.value;
+          if (!key) return;
+          status.textContent = "Loading reports…";
+          const result = await fetch(base + "/api/moderation/reports", { headers: { "x-moderator-key": key }, cache: "no-store" });
+          const data = await result.json().catch(() => ({}));
+          if (!result.ok) throw new Error(data.error || "Could not open the moderator queue.");
+          const reports = data.reports || [];
+          list.innerHTML = reports.length ? reports.map(report => {
+            const message = report.message;
+            return `<article class="moderation-report" data-report="${escapeHtml(report.id)}"><div class="side-label">${escapeHtml(message?.room_id || "Message no longer available")} · ${escapeHtml(report.reporter_name || "Guest")}</div><h2>${escapeHtml(message?.display_name || "Unavailable message")}</h2><p>Reported ${escapeHtml(new Date(report.created_at).toLocaleString())} · ${escapeHtml(report.reason || "Community report")}</p>${message ? `<blockquote>${escapeHtml(message.body || "Attachment only")}</blockquote>` : "<p>The message expired or was removed before review.</p>"}<div class="moderation-actions"><button class="primary-button" type="button" data-action="remove">Remove message</button><button class="secondary-button" type="button" data-action="dismiss">Dismiss report</button></div></article>`;
+          }).join("") : `<div class="moderation-empty">No pending reports right now.</div>`;
+          status.textContent = `${reports.length} pending report${reports.length === 1 ? "" : "s"}.`;
+        };
+        document.getElementById("keyForm").addEventListener("submit", async event => { event.preventDefault(); try { await load(); } catch (error) { status.textContent = error.message; } });
+        document.getElementById("signOut").addEventListener("click", () => { input.value = ""; list.replaceChildren(); status.textContent = "Signed out."; });
+        list.addEventListener("click", async event => {
+          const button = event.target.closest("[data-action]"); if (!button) return;
+          const row = button.closest("[data-report]");
+          if (button.dataset.action === "remove" && !window.confirm("Remove this message from the room and resolve its pending reports?")) return;
+          button.disabled = true;
+          try {
+            const result = await fetch(base + "/api/moderation/reports/" + encodeURIComponent(row.dataset.report) + "/review", { method: "POST", headers: { "content-type": "application/json", "x-moderator-key": input.value }, body: JSON.stringify({ action: button.dataset.action }), cache: "no-store" });
+            const data = await result.json().catch(() => ({})); if (!result.ok) throw new Error(data.error || "Review action failed.");
+            await load();
+          } catch (error) { status.textContent = error.message; button.disabled = false; }
+        });
+      })();
+    </script>
+  </body>
+</html>
+
