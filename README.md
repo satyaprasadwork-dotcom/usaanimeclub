@@ -29,17 +29,19 @@ Hostinger is connected to this GitHub repository's `main` branch and deploys eac
 
 The root `robots.txt` points crawlers to `sitemap.xml`. The sitemap contains only the public home and guide pages; it excludes dynamic chat, invite, and user-generated room URLs. `llms.txt` summarizes the public pages and current product behavior for tools that choose to read that proposed format.
 
-## Deploying the preview site
+## Amplify preview workflow
 
-From this repository, AWS CLI v2 must be signed in to the account and region. Deploy the front end with the Amplify Gen 3 preview command:
+This is a separate preview path; the public `usaanimeclub.com` frontend is deployed by Hostinger from GitHub `main`. For an Amplify preview, AWS CLI v2 must be signed in to the account and region. Deploy the preview frontend with:
 
     aws amplifygen3 deploy --region ap-south-1 --profile usaanimeclub
 
-The command publishes the configured static build to the preview environment. The AWS chat backend is a separate CloudFormation stack named usaanimeclub-realtime-preview. After reviewing preview, deploy both production layers from PowerShell with:
+The command publishes the configured static build to the preview environment. The AWS chat backend is a separate CloudFormation stack named `usaanimeclub-realtime-preview`. `scripts/deploy-production.ps1` updates the production CloudFormation stack and deploys an Amplify production frontend; it does not deploy the Hostinger site. Hostinger receives production frontend changes through the GitHub `main` branch integration.
+
+To update the AWS production backend and its Amplify production environment, run:
 
     .\scripts\deploy-production.ps1
 
-That script updates the production CloudFormation stack, writes the production API values to the Amplify production environment, and deploys the frontend with `aws amplifygen3 deploy --env production`.
+That script writes production API values to Amplify and deploys the Amplify frontend with `aws amplifygen3 deploy --env production`.
 
 ## Product behavior
 
@@ -61,4 +63,5 @@ That script updates the production CloudFormation stack, writes the production A
 - scripts/build-amplify.mjs — static Amplify build
 - guides/index.html — user guide and blog
 - robots.txt, sitemap.xml, llms.txt — crawler and machine-readable site discovery files
+
 
