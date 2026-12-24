@@ -494,6 +494,7 @@ def toggle_reaction(message_id, user_id, emoji):
     if not message:
         raise ChatError("That message has expired or was removed.", 404)
     require_member(message["room_id"], user_id)
+    reaction_summary(message)
     reaction_key = {"pk": f"MESSAGE#{message_id}", "sk": f"REACTION#{user_id}#{emoji}"}
     update_key = {"pk": message["pk"], "sk": message["sk"]}
     reaction_exists = bool(table.get_item(Key=reaction_key).get("Item"))
