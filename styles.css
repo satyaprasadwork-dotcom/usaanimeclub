@@ -429,4 +429,21 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
+.club-info { max-width: 1500px; margin: 24px auto 44px; padding: clamp(24px,4vw,54px); border: 1px solid #ded7c9; border-radius: 19px 5px 19px 5px; background: var(--paper); box-shadow: 0 14px 40px rgba(48,39,29,.045); }
+.club-info-grid { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); gap: clamp(28px,5vw,74px); align-items: start; }
+.club-info-intro { max-width: 550px; }
+.club-info h2 { margin: 12px 0; font-family: var(--serif); font-size: clamp(27px,3vw,40px); line-height: 1.08; letter-spacing: -.055em; }
+.club-info p { max-width: 56ch; margin: 0; color: var(--ink-soft); font-size: 14px; line-height: 1.75; }
+.club-info-link { display: inline-flex; align-items: center; gap: 8px; margin-top: 20px; color: var(--violet-deep); font-size: 13px; font-weight: 750; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.club-info-link:hover { color: var(--coral); }
+.club-info-answers dl { display: grid; gap: 0; margin: 12px 0 0; }
+.club-info-answers dl > div { padding: 13px 0; border-top: 1px solid var(--line); }
+.club-info-answers dt { color: var(--ink); font-size: 13px; font-weight: 750; }
+.club-info-answers dd { margin: 5px 0 0; color: var(--ink-soft); font-size: 12px; line-height: 1.6; }
+.guides-breadcrumb { margin: 0 0 20px; color: var(--muted); font-size: 12px; }
+.guides-breadcrumb ol { display: flex; align-items: center; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.guides-breadcrumb li + li::before { margin-right: 9px; color: var(--quiet); content: "/"; }
+.guides-breadcrumb a { color: var(--violet-deep); text-decoration: none; }
+.guides-breadcrumb a:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 860px) { .club-info { margin: 18px 10px 28px; padding: 26px 20px; } .club-info-grid { grid-template-columns: 1fr; gap: 28px; } }
 
