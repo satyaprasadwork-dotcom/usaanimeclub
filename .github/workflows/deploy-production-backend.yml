@@ -1,0 +1,96 @@
+name: Deploy production chat backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "aws-backend/template.json"
+      - "aws-backend/handler.py"
+      - "aws-backend/authorizer.py"
+      - ".github/workflows/deploy-production-backend.yml"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: usaanimeclub-production-backend
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::436847501737:role/usaanimeclub-github-actions-production-deploy
+          aws-region: ap-south-1
+          role-session-name: usa-anime-club-github
+
+      - name: Build production template and Lambda package
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import pathlib
+          import zipfile
+
+          with open("aws-backend/template.json", encoding="utf-8") as source:
+              template = json.load(source)
+
+          def production_values(value):
+              if isinstance(value, dict):
+                  return {key: production_values(item) for key, item in value.items()}
+              if isinstance(value, list):
+                  return [production_values(item) for item in value]
+              if isinstance(value, str):
+                  return value.replace("preview", "production")
+              return value
+
+          template = production_values(template)
+          output = pathlib.Path("build")
+          output.mkdir(exist_ok=True)
+          package_path = output / "chat-backend.zip"
+          with zipfile.ZipFile(package_path, "w", compression=zipfile.ZIP_DEFLATED) as package:
+              package.write("aws-backend/handler.py", arcname="handler.py")
+              package.write("aws-backend/authorizer.py", arcname="authorizer.py")
+
+          package_key = f"deploy-packages/usaanimeclub-production-chat-{os.environ['GITHUB_SHA'][:12]}.zip"
+          bucket = "usaanimeclub-production-media-436847501737-ap-south-1"
+          for resource_name in ("ChatHandler", "EventAuthorizer"):
+              template["Resources"][resource_name]["Properties"]["Code"] = {
+                  "S3Bucket": bucket,
+                  "S3Key": package_key,
+              }
+
+          with open(output / "production-template.json", "w", encoding="utf-8") as target:
+              json.dump(template, target, separators=(",", ":"))
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"CHAT_PACKAGE_KEY={package_key}\n")
+          PY
+
+      - name: Upload private Lambda package
+        run: aws s3 cp build/chat-backend.zip "s3://usaanimeclub-production-media-436847501737-ap-south-1/$CHAT_PACKAGE_KEY" --region ap-south-1 --sse AES256
+
+      - name: Update production backend stack
+        run: |
+          aws cloudformation update-stack \
+            --stack-name usaanimeclub-realtime-production \
+            --template-body file://build/production-template.json \
+            --capabilities CAPABILITY_IAM \
+            --role-arn arn:aws:iam::436847501737:role/usaanimeclub-production-cloudformation-execution \
+            --client-request-token "github-$GITHUB_SHA" \
+            --region ap-south-1
+          aws cloudformation wait stack-update-complete \
+            --stack-name usaanimeclub-realtime-production \
+            --region ap-south-1
+          aws cloudformation describe-stacks \
+            --stack-name usaanimeclub-realtime-production \
+            --region ap-south-1 \
+            --query "Stacks[0].Outputs" \
+            --output table
