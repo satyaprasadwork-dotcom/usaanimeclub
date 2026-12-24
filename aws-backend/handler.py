@@ -15,6 +15,7 @@ import boto3
 from boto3.dynamodb.conditions import Key
 from botocore.auth import SigV4Auth
 from botocore.awsrequest import AWSRequest
+from botocore.exceptions import ClientError
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
@@ -37,6 +38,13 @@ class ChatError(Exception):
     def __init__(self, message, status=400):
         self.message = message
         self.status = status
+
+
+def is_conditional_failure(error):
+    return (
+        isinstance(error, ClientError)
+        and error.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException"
+    )
 
 
 def response(status, body=None):
@@ -132,8 +140,8 @@ def ensure_global_room():
             },
             ConditionExpression="attribute_not_exists(pk)"
         )
-    except Exception as exc:
-        if "ConditionalCheckFailed" not in str(exc):
+    except ClientError as exc:
+        if not is_conditional_failure(exc):
             raise
 
 
@@ -197,8 +205,8 @@ def create_membership(room_id, user_id, role="member"):
             },
             ConditionExpression="attribute_not_exists(pk)"
         )
-    except Exception as exc:
-        if "ConditionalCheckFailed" not in str(exc):
+    except ClientError as exc:
+        if not is_conditional_failure(exc):
             raise
 
 
@@ -298,17 +306,22 @@ def message_item_by_id(message_id):
 
 def list_messages(room_id, user_id, before=None, limit=50):
     require_member(room_id, user_id)
+    try:
+        requested_limit = int(limit)
+    except (TypeError, ValueError):
+        raise ChatError("Message limit must be a number.", 400)
+    page_limit = min(max(requested_limit, 1), 50)
     cutoff = datetime.fromtimestamp(time.time() - MESSAGE_TTL, timezone.utc).isoformat()
     low, high = f"MSG#{cutoff}", "MSG#~"
     if before:
         high = f"MSG#{before}#"
     result = table.query(
         KeyConditionExpression=Key("pk").eq(f"ROOM#{room_id}") & Key("sk").between(low, high),
-        ScanIndexForward=False, Limit=min(max(int(limit), 1), 50)
+        ScanIndexForward=False, Limit=page_limit
     )
     rows = [clean_message(item) for item in result.get("Items", []) if item.get("expires_at", 0) > int(time.time())]
     rows.reverse()
-    return {"messages": rows, "hasMore": len(rows) == min(max(int(limit), 1), 50)}
+    return {"messages": rows, "hasMore": len(rows) == page_limit}
 
 
 def publish_event(room_id, message):
@@ -351,8 +364,8 @@ def send_message(room_id, user_id, data):
             ConditionExpression="attribute_not_exists(last_message_at) OR last_message_at <= :min",
             ExpressionAttributeValues={":now": now_seconds, ":min": now_seconds - 1}
         )
-    except Exception as exc:
-        if "ConditionalCheckFailed" in str(exc):
+    except ClientError as exc:
+        if is_conditional_failure(exc):
             raise ChatError("Slow down a sec — let the room catch up.", 429)
         raise
     created = datetime.now(timezone.utc).isoformat()
@@ -431,6 +444,8 @@ def handle_api(event):
             body = json.loads(event["body"])
         except Exception:
             raise ChatError("That request could not be read.")
+        if not isinstance(body, dict):
+            raise ChatError("That request should be a JSON object.")
     if path == "/api/session" and method in ("GET", "POST"):
         user_id = str(uuid.uuid4())
         ensure_global_room()
@@ -448,8 +463,10 @@ def handle_api(event):
                 )
                 table.delete_item(Key={"pk": f"NAME#{name.lower()}", "sk": "CLAIM"})
                 suggestions.append(name)
-            except Exception:
-                continue
+            except ClientError as exc:
+                if is_conditional_failure(exc):
+                    continue
+                raise
         return response(200, {"suggestions": suggestions})
     if path == "/api/profile" and method == "GET":
         profile = profile_item(user_id)
@@ -466,8 +483,10 @@ def handle_api(event):
                 ConditionExpression="attribute_not_exists(pk) OR user_id = :user",
                 ExpressionAttributeValues={":user": user_id}
             )
-        except Exception:
-            raise ChatError("That name is taken.", 409)
+        except ClientError as exc:
+            if is_conditional_failure(exc):
+                raise ChatError("That name is taken.", 409)
+            raise
         table.put_item(Item={
             "pk": f"USER#{user_id}", "sk": "PROFILE", "entity": "profile",
             "user_id": user_id, "display_name": name
@@ -544,7 +563,13 @@ def handle_api(event):
         content_type = str(body.get("content_type", ""))
         if content_type not in ALLOWED_MEDIA or not path_key.startswith(f"{body.get('room_id')}/{user_id}/"):
             raise ChatError("That attachment is not allowed.", 400)
-        if int(body.get("size", 0)) > 6 * 1024 * 1024:
+        try:
+            size = int(body.get("size", 0))
+        except (TypeError, ValueError):
+            raise ChatError("That attachment size is invalid.", 400)
+        if size < 1:
+            raise ChatError("That attachment size is invalid.", 400)
+        if size > 6 * 1024 * 1024:
             raise ChatError("Images and GIFs must be 6 MB or smaller.", 413)
         require_member(str(body["room_id"]), user_id)
         upload = s3.generate_presigned_post(

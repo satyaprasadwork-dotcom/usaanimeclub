@@ -11,13 +11,25 @@
   class ChatError extends Error {
     constructor(message, status = 500) { super(message); this.status = status; }
   }
+  async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } catch (error) {
+      if (error?.name === "AbortError") throw new ChatError("Chat request timed out. Please try again.", 408);
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   async function call(path, options = {}, anonymous = false) {
     if (!base) throw new ChatError("The AWS chat backend is not configured.", 503);
     const current = session();
     if (!anonymous && !current?.access_token) throw new ChatError("Your guest session needs to reconnect.", 401);
     const headers = { "content-type": "application/json", ...(options.headers || {}) };
     if (!anonymous) headers.authorization = current.access_token;
-    const result = await fetch(base + path, {
+    const result = await fetchWithTimeout(base + path, {
       method: options.method || "GET", headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       cache: "no-store"
@@ -173,7 +185,7 @@
             const payload = new FormData();
             for (const [key, value] of Object.entries(grant.fields || {})) payload.append(key, value);
             payload.append("file", file);
-            const result = await fetch(grant.upload_url, { method: "POST", body: payload });
+            const result = await fetchWithTimeout(grant.upload_url, { method: "POST", body: payload }, 30000);
             if (!result.ok) throw new ChatError("The attachment could not be uploaded.", result.status);
             return { data: { path }, error: null };
           } catch (error) { return { data: null, error: compatError(error) }; }
@@ -181,7 +193,7 @@
         download: async path => {
           try {
             const grant = await call("/api/media/download?path=" + encodeURIComponent(path));
-            const result = await fetch(grant.download_url);
+            const result = await fetchWithTimeout(grant.download_url, {}, 20000);
             if (!result.ok) throw new ChatError("The attachment is no longer available.", result.status);
             return { data: await result.blob(), error: null };
           } catch (error) { return { data: null, error: compatError(error) }; }

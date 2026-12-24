@@ -23,8 +23,10 @@
     pendingObjectUrl: null,
     mediaUrls: new Map(),
     mediaRequests: new Map(),
-    loading: false
+    loading: false,
+    connectionAlertShown: false
   };
+  const modalReturnFocus = new WeakMap();
 
   const $ = selector => document.querySelector(selector);
   const els = {
@@ -44,6 +46,49 @@
     if (!els.connectionBadge) return;
     els.connectionBadge.textContent = text;
     els.connectionBadge.className = `connection-pill ${kind || ""}`;
+  }
+  function openModal(modal, focusSelector) {
+    if (!modal) return;
+    if (modal.classList.contains("hidden")) modalReturnFocus.set(modal, document.activeElement);
+    modal.classList.remove("hidden");
+    const first = focusSelector ? modal.querySelector(focusSelector) : getModalFocusables(modal)[0];
+    first?.focus();
+  }
+  function closeModal(modal) {
+    if (!modal) return;
+    modal.classList.add("hidden");
+    const returnTarget = modalReturnFocus.get(modal);
+    modalReturnFocus.delete(modal);
+    if (returnTarget?.isConnected) returnTarget.focus();
+  }
+  function getModalFocusables(modal) {
+    return [...modal.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+      .filter(element => !element.closest(".hidden") && element.getClientRects().length > 0);
+  }
+  function trapModalFocus(event) {
+    const modal = document.querySelector(".modal-backdrop:not(.hidden)");
+    if (!modal) return;
+    if (event.key === "Escape" && modal.id !== "nameModal") {
+      event.preventDefault();
+      closeModal(modal);
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const focusables = getModalFocusables(modal);
+    if (!focusables.length) {
+      event.preventDefault();
+      modal.focus();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+      event.preventDefault();
+      first.focus();
+    }
   }
   function showToast(message) {
     els.toast.textContent = message;
@@ -244,11 +289,11 @@
       if (profileResult.error) throw profileResult.error;
       state.user = { id: session.user.id, display_name: profileResult.data?.display_name || "", color: palettes[Math.abs(hash(profileResult.data?.display_name || session.user.id)) % palettes.length] };
       await loadLiveRooms();
-      setConnectionBadge("LIVE", "live");
+      setConnectionBadge("CONNECTING", "connecting");
       enableChatControls();
       if (state.user.display_name) {
         setUser(state.user.display_name, session.user.id);
-        els.nameModal.classList.add("hidden");
+        closeModal(els.nameModal);
       }
       return true;
     } catch (error) {
@@ -355,8 +400,18 @@
       if (String(roomId) === String(state.activeRoomId)) renderRoomHeader();
     });
     state.activeChannels = [messages, presence];
+    setConnectionBadge("CONNECTING", "connecting");
     messages.subscribe(status => {
-      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") showToast("Live updates paused. Refresh to reconnect.");
+      if (status === "SUBSCRIBED") {
+        state.connectionAlertShown = false;
+        setConnectionBadge("LIVE", "live");
+      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        setConnectionBadge("RECONNECTING", "connecting");
+        if (!state.connectionAlertShown) {
+          showToast("Live updates paused. Reconnecting now.");
+          state.connectionAlertShown = true;
+        }
+      }
     });
     presence.subscribe(async status => {
       if (status === "SUBSCRIBED") {
@@ -450,13 +505,13 @@
       return false;
     }
     setUser(clean, state.user.id);
-    els.nameModal.classList.add("hidden");
+    closeModal(els.nameModal);
     const params = new URLSearchParams(window.location.search);
     const roomKey = params.get("room");
     const linkedRoom = roomKey && state.rooms.find(room => String(room.id) === roomKey || room.slug === roomKey);
     await setActiveRoom(linkedRoom?.visibility === "public" ? linkedRoom.id : state.activeRoomId);
-    if (params.has("invite")) { els.inviteModal.classList.remove("hidden"); $("#inviteInput").value = window.location.href; }
-    else if (roomKey && linkedRoom?.visibility !== "public") { els.inviteModal.classList.remove("hidden"); $("#inviteInput").value = roomKey; }
+    if (params.has("invite")) { openModal(els.inviteModal, "#inviteInput"); $("#inviteInput").value = window.location.href; }
+    else if (roomKey && linkedRoom?.visibility !== "public") { openModal(els.inviteModal, "#inviteInput"); $("#inviteInput").value = roomKey; }
     showToast(`Welcome in, ${clean} ✦`);
     return true;
   }
@@ -509,7 +564,7 @@
     if (result.invite_code) state.roomInvites[result.id] = result.invite_code;
     await loadLiveRooms();
     $("#createRoomForm").reset();
-    els.createModal.classList.add("hidden");
+    closeModal(els.createModal);
     await setActiveRoom(result.id);
     if (result.invite_code) showToast("Private room created. Use Share to invite your people.");
     else showToast("Your new room is open ✦");
@@ -537,7 +592,7 @@
       }
       publicRoom.isMember = true;
       $("#inviteForm").reset();
-      els.inviteModal.classList.add("hidden");
+      closeModal(els.inviteModal);
       await setActiveRoom(publicRoom.id);
       showToast("You’re in. Welcome to the group ✦");
       return;
@@ -549,7 +604,7 @@
       const roomId = Array.isArray(data) ? data[0]?.room_id || data[0]?.id : data.room_id || data.id || data;
       await loadLiveRooms();
       const room = state.rooms.find(item => String(item.id) === String(roomId));
-      if (room) { room.isMember = true; $("#inviteForm").reset(); els.inviteModal.classList.add("hidden"); await setActiveRoom(room.id); }
+      if (room) { room.isMember = true; $("#inviteForm").reset(); closeModal(els.inviteModal); await setActiveRoom(room.id); }
       showToast("You’re in. Welcome to the group ✦");
       return;
     }
@@ -582,19 +637,20 @@
     const report = event.target.closest("[data-report]");
     if (report) {
       if (!state.chat) { showToast("Chat is offline. Try again when the live service reconnects."); return; }
-      state.chat.rpc("report_message", { p_message_id: report.dataset.report, p_reason: "Community report" }).then(({ error }) => showToast(error ? "Couldn’t send report." : "Thanks — a moderator will take a look."));
+      state.chat.rpc("report_message", { p_message_id: report.dataset.report, p_reason: "Community report" }).then(({ error }) => showToast(error ? "Couldn’t send report." : "Thanks — your report was submitted."));
     }
   }
 
   function render() { renderRoomHeader(); renderMessages(); }
 
   function bindEvents() {
+    document.addEventListener("keydown", trapModalFocus);
     document.body.addEventListener("click", event => {
       if (!event.target.closest("#emojiPicker") && !event.target.closest("#emojiButton")) els.emojiPicker.classList.add("hidden");
       const roomButton = event.target.closest("[data-room]");
       if (roomButton) { setActiveRoom(roomButton.dataset.room); return; }
       const close = event.target.closest("[data-close]");
-      if (close) { document.getElementById(close.dataset.close).classList.add("hidden"); return; }
+      if (close) { closeModal(document.getElementById(close.dataset.close)); return; }
       const copyId = event.target.closest("[data-copy-room-id]");
       if (copyId) copyText(copyId.dataset.copyRoomId, `Group ID copied: ${copyId.dataset.copyRoomId}`);
     });
@@ -637,10 +693,10 @@
     els.attachInput.addEventListener("change", () => selectAttachment(els.attachInput.files?.[0], "image"));
     els.gifInput.addEventListener("change", () => selectAttachment(els.gifInput.files?.[0], "gif"));
     $("#clearAttachment").addEventListener("click", clearPendingAttachment);
-    $("#addRoom").addEventListener("click", () => els.createModal.classList.remove("hidden"));
-    $("#directoryCreate").addEventListener("click", () => els.createModal.classList.remove("hidden"));
+    $("#addRoom").addEventListener("click", () => openModal(els.createModal));
+    $("#directoryCreate").addEventListener("click", () => openModal(els.createModal));
     $("#exploreRooms").addEventListener("click", openDirectory);
-    $("#joinGroup").addEventListener("click", () => { $("#inviteError").textContent = ""; els.inviteModal.classList.remove("hidden"); $("#inviteInput").focus(); });
+    $("#joinGroup").addEventListener("click", () => { $("#inviteError").textContent = ""; openModal(els.inviteModal, "#inviteInput"); });
     $("#createRoomForm").addEventListener("submit", event => { event.preventDefault(); createRoom(event.currentTarget); });
     $("#shareRoom").addEventListener("click", async () => {
       const room = currentRoom();
@@ -658,7 +714,7 @@
       else url.searchParams.set("room", room.id);
       copyText(url.toString(), room.visibility === "private" ? "Private group link copied ✦" : "Group link copied ✦");
     });
-    $("#profileButton").addEventListener("click", () => { renderNameSuggestions(); els.nameModal.classList.remove("hidden"); });
+    $("#profileButton").addEventListener("click", () => { renderNameSuggestions(); openModal(els.nameModal, "#nameInput"); });
     $("#inviteForm").addEventListener("submit", event => { event.preventDefault(); joinByInvite($("#inviteInput").value); });
     $("#mobileMenu").addEventListener("click", () => { els.sidebar.classList.add("is-open"); els.mobileScrim.classList.add("is-open"); });
     els.mobileScrim.addEventListener("click", closeSidebar);
@@ -680,15 +736,15 @@
       await setActiveRoom(state.rooms.find(room => room.slug === "global")?.id || state.activeRoomId);
     } else {
       await renderNameSuggestions();
-      els.nameModal.classList.remove("hidden");
+      openModal(els.nameModal, "#nameInput");
     }
     const params = new URLSearchParams(window.location.search);
-    if (params.has("invite") && state.user?.display_name) { els.inviteModal.classList.remove("hidden"); $("#inviteInput").value = window.location.href; }
+    if (params.has("invite") && state.user?.display_name) { openModal(els.inviteModal, "#inviteInput"); $("#inviteInput").value = window.location.href; }
     if (params.has("room") && state.user?.display_name) {
       const roomKey = params.get("room");
       const room = state.rooms.find(item => String(item.id) === roomKey || item.slug === roomKey);
       if (room?.visibility === "public") setActiveRoom(room.id);
-      else if (roomKey) { els.inviteModal.classList.remove("hidden"); $("#inviteInput").value = roomKey; }
+      else if (roomKey) { openModal(els.inviteModal, "#inviteInput"); $("#inviteInput").value = roomKey; }
     }
     setInterval(() => {
       for (const [roomId, rows] of Object.entries(state.messages)) state.messages[roomId] = rows.filter(row => Date.now() - new Date(row.created_at).getTime() < TWELVE_HOURS);

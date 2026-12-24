@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#29223f" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="description" content="Join USA Anime Club for live anime chat, public and private group rooms, spoiler-safe conversations, and image or GIF sharing. Pick a display name—no account needed." />
     <meta name="robots" content="index,follow,max-image-preview:large" />
     <link rel="canonical" href="https://usaanimeclub.com/" />
@@ -16,6 +17,23 @@
     <meta name="twitter:title" content="Anime Chat &amp; Group Chats | USA Anime Club" />
     <meta name="twitter:description" content="Live anime chat, public and private fandom groups, spoiler-safe conversations, and image or GIF sharing." />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=GT-TWTRKPVN"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){window.dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-G0TNMR0FQL');
+      gtag('config', 'GT-TWTRKPVN');
+    </script>
+    <!-- Microsoft Clarity -->
+    <script type="text/javascript">
+      (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+      })(window, document, "clarity", "script", "yyqq9cryjc");
+    </script>
     <title>Anime Chat &amp; Group Chats | USA Anime Club</title>
     <script type="application/ld+json">
       {
@@ -70,7 +88,7 @@
         <header class="topbar">
           <button class="icon-button mobile-menu" id="mobileMenu" aria-label="Open navigation">☰</button>
           <div class="breadcrumbs"><span>CHATS</span><span class="breadcrumb-slash">/</span><strong id="crumbRoom">Global Chat</strong></div>
-          <div class="top-actions"><span class="connection-pill offline" id="connectionBadge">NOT CONNECTED</span><span class="top-presence"><i></i><span id="topOnline">0</span> online</span></div>
+          <div class="top-actions"><span class="connection-pill offline" id="connectionBadge" role="status" aria-live="polite">NOT CONNECTED</span><span class="top-presence"><i></i><span id="topOnline">0</span> online</span></div>
         </header>
 
         <section class="chat-layout" id="chatView">
@@ -151,7 +169,7 @@
     <div class="modal-backdrop hidden" id="inviteModal" role="dialog" aria-modal="true" aria-labelledby="inviteTitle"><div class="modal invite-modal"><button class="modal-close" data-close="inviteModal" aria-label="Close">×</button><div class="side-label">GROUP CHATS</div><h2 id="inviteTitle">Join a group</h2><p>Paste a public group link or ID, or a private invite link or code.</p><form id="inviteForm" class="invite-form"><label class="sr-only" for="inviteInput">Group link, ID, or invite code</label><input id="inviteInput" placeholder="Paste link, ID, or code" required /><button class="primary-button">Join group</button></form><div class="name-error" id="inviteError" role="alert"></div></div></div>
 
     <div class="toast" id="toast" role="status"></div><div class="mobile-scrim" id="mobileScrim"></div>
-    <script src="config.js?v=20261224-seo1"></script><script src="aws-chat-client.js"></script><script src="app.js"></script>
+    <script src="config.js?v=20261224-seo1"></script><script src="aws-chat-client.js?v=20261224-stability2"></script><script src="app.js?v=20261224-stability2"></script>
   </body>
 </html>
 
