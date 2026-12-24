@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f3f8" />
+    <meta name="description" content="Read how USA Anime Club handles guest profiles, chat messages, reports, analytics, and data export or deletion." />
+    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <link rel="canonical" href="https://usaanimeclub.com/privacy/" />
+    <meta property="og:type" content="article" /><meta property="og:site_name" content="USA Anime Club" />
+    <meta property="og:title" content="Privacy | USA Anime Club" /><meta property="og:description" content="What guest data is stored, how long it stays, and how to export or delete it." />
+    <meta property="og:url" content="https://usaanimeclub.com/privacy/" /><meta property="og:image" content="https://usaanimeclub.com/social-card.png" /><meta property="og:image:type" content="image/png" />
+    <meta name="twitter:card" content="summary_large_image" /><meta name="twitter:image" content="https://usaanimeclub.com/social-card.png" /><meta name="twitter:title" content="Privacy | USA Anime Club" />
+    <meta name="twitter:description" content="Guest data, chat retention, analytics, and your privacy controls." />
+    <title>Privacy | USA Anime Club</title>
+    <link rel="stylesheet" href="/styles.css?v=20261224-privacy1" />
+    <script src="/config.js"></script>
+  </head>
+  <body>
+    <header class="guides-nav"><a class="brand" href="/" aria-label="USA Anime Club home"><span class="brand-mark">ua</span><span class="brand-copy"><strong>USA Anime Club</strong><small>Anime fans, together</small></span></a><a class="guides-nav-link" href="/">Back to chat <span aria-hidden="true">↗</span></a></header>
+    <main class="policy-main">
+      <nav class="guides-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li aria-current="page">Privacy</li></ol></nav>
+      <div class="guides-kicker">CLEAR BY DESIGN</div><h1>Privacy, in plain language.</h1>
+      <p class="policy-lede">USA Anime Club is a guest chat service. You do not need to give us an email address to join. Your display name and chat activity are tied to a random guest session stored in this browser.</p>
+      <p class="policy-updated">Last updated: December 24, 2026</p>
+      <section class="policy-section"><h2>What the service stores</h2><ul>
+        <li>Your random guest ID, chosen display name, and group memberships.</li>
+        <li>Messages, reactions, and uploaded images or GIFs associated with your guest ID. Messages and their attached media are available for 12 hours, then removed.</li>
+        <li>Reports you send, including your guest ID and display name, reason, and reported message ID. Reports are available to moderators for up to 30 days, then removed.</li>
+        <li>Short-lived room presence records, which stop counting after 90 seconds.</li>
+        <li>Private invite records for up to seven days, subject to their 50-use limit.</li>
+      </ul><p>We use Google Analytics and Microsoft Clarity to understand site use. These services may receive browser, device, page, and interaction information under their own terms. AWS and Hostinger process service and hosting data needed to run the site.</p></section>
+      <section class="policy-section"><h2>Export or delete your guest data</h2><p>Use these controls in the same browser where you chat. An export includes your profile, room memberships, active invite links you created, reports you submitted, and messages still available in their 12-hour window. Deletion removes your profile, memberships, active invite links, authored messages and attachments, reactions, and reports you submitted. Rooms you created can remain for their members; their creator label changes to “deleted guest”. Reports from other people may remain for up to 30 days for moderator review.</p>
+        <div class="data-tools">
+          <div class="data-tool"><h3>Download a copy</h3><p>The file is generated in this browser as JSON.</p><button class="primary-button" id="exportData" type="button">Download my data</button><p class="data-tool-status" id="exportStatus" role="status"></p></div>
+          <div class="data-tool data-tool-danger"><h3>Delete guest data</h3><p>This removes the data tied to this browser’s current guest session and signs it out.</p><button class="secondary-button" id="deleteData" type="button">Delete my guest data</button><p class="data-tool-status" id="deleteStatus" role="status"></p></div>
+        </div>
+      </section>
+      <section class="policy-section"><h2>Keep your guest session</h2><p>The guest session is held in this browser’s local storage so you can keep your name and room memberships. Its signed token can remain valid for up to 12 months. Clearing browser data or switching devices can make the session unavailable. We cannot identify a lost guest session by email unless you contact us and provide information that lets us locate it.</p></section>
+      <section class="policy-section"><h2>Age and contact</h2><p>USA Anime Club is for people aged 13 and older. For privacy questions or help with a data request, email <a href="mailto:satyaprasadwork@gmail.com">satyaprasadwork@gmail.com</a>.</p></section>
+      <footer class="guides-footer"><a href="/terms/">Terms</a> · <a href="/community-guidelines/">Community guidelines</a> · <a href="/guides/">Chat guides</a></footer>
+    </main>
+    <script>
+      (() => {
+        const key = "usaa.guest-session.v1";
+        const base = String(window.USAA_CONFIG?.chatApiUrl || "").replace(/\/+$/, "");
+        const status = (id, message) => { document.getElementById(id).textContent = message; };
+        const request = async (path, options = {}) => {
+          const current = JSON.parse(localStorage.getItem(key) || "null");
+          if (!current?.access_token) throw new Error("Open the chat in this browser and connect a guest session first.");
+          if (!base) throw new Error("The chat service is temporarily unavailable.");
+          const result = await fetch(base + path, { method: options.method || "GET", headers: { authorization: current.access_token, "content-type": "application/json" }, cache: "no-store" });
+          const data = await result.json().catch(() => ({}));
+          if (!result.ok) throw new Error(data.error || "The request could not be completed.");
+          return data;
+        };
+        document.getElementById("exportData").addEventListener("click", async () => {
+          status("exportStatus", "Preparing your export…");
+          try {
+            const data = await request("/api/data/export");
+            const rooms = ["global", ...data.memberships.map(item => item.room_id)].filter((id, index, all) => all.indexOf(id) === index);
+            const messages = [];
+            for (const roomId of rooms) {
+              let before = "";
+              for (let page = 0; page < 1000; page++) {
+                const query = new URLSearchParams({ limit: "50" });
+                if (before) query.set("before", before);
+                const result = await request("/api/rooms/" + encodeURIComponent(roomId) + "/messages?" + query);
+                const rows = result.messages || [];
+                messages.push(...rows.filter(row => row.user_id === data.guest.id));
+                if (!result.hasMore || !rows.length) break;
+                before = rows[0].created_at;
+              }
+            }
+            const payload = { ...data, messages, exported_at: new Date().toISOString() };
+            const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+            const link = document.createElement("a"); link.href = url; link.download = "usaanimeclub-guest-data.json"; link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            status("exportStatus", "Your JSON export is ready.");
+          } catch (error) { status("exportStatus", error.message); }
+        });
+        document.getElementById("deleteData").addEventListener("click", async () => {
+          if (!window.confirm("Delete this guest profile, memberships, messages, reactions, uploads, and submitted reports? This cannot be undone.")) return;
+          status("deleteStatus", "Deleting your guest data…");
+          try {
+            await request("/api/data", { method: "DELETE" });
+            localStorage.removeItem(key);
+            status("deleteStatus", "Your guest data has been deleted. Returning to chat…");
+            setTimeout(() => { window.location.href = "/"; }, 1500);
+          } catch (error) { status("deleteStatus", error.message); }
+        });
+      })();
+    </script>
+  </body>
+</html>
+

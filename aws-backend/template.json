@@ -10,6 +10,14 @@
         "GenerateSecretString": { "PasswordLength": 64, "ExcludePunctuation": true }
       }
     },
+    "ModeratorSecret": {
+      "Type": "AWS::SecretsManager::Secret",
+      "Properties": {
+        "Name": "usaanimeclub/preview/moderator-key",
+        "Description": "Shared access key for the USA Anime Club moderator console",
+        "GenerateSecretString": { "PasswordLength": 64, "ExcludePunctuation": true }
+      }
+    },
     "ChatTable": {
       "Type": "AWS::DynamoDB::Table",
       "Properties": {
@@ -124,7 +132,7 @@
                 {
                   "Effect": "Allow",
                   "Action": ["secretsmanager:GetSecretValue"],
-                  "Resource": { "Ref": "SessionSecret" }
+                    "Resource": [{ "Ref": "SessionSecret" }, { "Ref": "ModeratorSecret" }]
                 }
               ]
             }
@@ -195,12 +203,13 @@
             "CHAT_TABLE": { "Ref": "ChatTable" },
             "MEDIA_BUCKET": { "Ref": "MediaBucket" },
             "SESSION_SECRET_ARN": { "Ref": "SessionSecret" },
+            "MODERATOR_SECRET_ARN": { "Ref": "ModeratorSecret" },
             "EVENTS_API_ID": { "Fn::GetAtt": ["EventsApi", "ApiId"] }
           }
         },
         "Code": { "ZipFile": "__HANDLER_SOURCE__" }
       },
-      "DependsOn": ["ChatRole", "ChatTable", "MediaBucket", "SessionSecret", "EventsApi"]
+      "DependsOn": ["ChatRole", "ChatTable", "MediaBucket", "SessionSecret", "ModeratorSecret", "EventsApi"]
     },
     "EventAuthInvokePermission": {
       "Type": "AWS::Lambda::Permission",
@@ -240,7 +249,7 @@
         "CorsConfiguration": {
           "AllowOrigins": ["*"],
           "AllowMethods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-          "AllowHeaders": ["authorization", "content-type"],
+          "AllowHeaders": ["authorization", "content-type", "x-moderator-key"],
           "MaxAge": 300
         }
       }
@@ -265,7 +274,12 @@
     },
     "HttpStage": {
       "Type": "AWS::ApiGatewayV2::Stage",
-      "Properties": { "ApiId": { "Ref": "HttpApi" }, "StageName": "$default", "AutoDeploy": true }
+      "Properties": {
+        "ApiId": { "Ref": "HttpApi" },
+        "StageName": "$default",
+        "AutoDeploy": true,
+        "DefaultRouteSettings": { "ThrottlingRateLimit": 100, "ThrottlingBurstLimit": 200 }
+      }
     },
     "HttpInvokePermission": {
       "Type": "AWS::Lambda::Permission",
@@ -274,6 +288,90 @@
         "FunctionName": { "Ref": "ChatHandler" },
         "Principal": "apigateway.amazonaws.com",
         "SourceArn": { "Fn::Sub": "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*/*" }
+      }
+    },
+    "RestApi": {
+      "Type": "AWS::ApiGateway::RestApi",
+      "Properties": {
+        "Name": "usaanimeclub-preview-chat-rest",
+        "EndpointConfiguration": { "Types": ["REGIONAL"] },
+        "MinimumCompressionSize": 1024
+      }
+    },
+    "RestProxyResource": {
+      "Type": "AWS::ApiGateway::Resource",
+      "Properties": {
+        "RestApiId": { "Ref": "RestApi" },
+        "ParentId": { "Fn::GetAtt": ["RestApi", "RootResourceId"] },
+        "PathPart": "{proxy+}"
+      }
+    },
+    "RestProxyMethod": {
+      "Type": "AWS::ApiGateway::Method",
+      "Properties": {
+        "RestApiId": { "Ref": "RestApi" },
+        "ResourceId": { "Ref": "RestProxyResource" },
+        "HttpMethod": "ANY",
+        "AuthorizationType": "NONE",
+        "Integration": {
+          "Type": "AWS_PROXY",
+          "IntegrationHttpMethod": "POST",
+          "Uri": { "Fn::Sub": "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ChatHandler.Arn}/invocations" }
+        }
+      }
+    },
+    "RestDeployment": {
+      "Type": "AWS::ApiGateway::Deployment",
+      "DependsOn": ["RestProxyMethod"],
+      "Properties": {
+        "RestApiId": { "Ref": "RestApi" },
+        "Description": "Initial USA Anime Club chat API deployment"
+      }
+    },
+    "RestStage": {
+      "Type": "AWS::ApiGateway::Stage",
+      "Properties": {
+        "RestApiId": { "Ref": "RestApi" },
+        "DeploymentId": { "Ref": "RestDeployment" },
+        "StageName": "prod",
+        "MethodSettings": [{
+          "ResourcePath": "/*", "HttpMethod": "*",
+          "ThrottlingRateLimit": 100, "ThrottlingBurstLimit": 200
+        }]
+      }
+    },
+    "RestInvokePermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": { "Ref": "ChatHandler" },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": { "Fn::Sub": "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*/*/*" }
+      }
+    },
+    "ApiWebAcl": {
+      "Type": "AWS::WAFv2::WebACL",
+      "Properties": {
+        "Name": "usaanimeclub-preview-api-rate-limit",
+        "Description": "Rate limit API requests by source IP over five minutes",
+        "Scope": "REGIONAL",
+        "DefaultAction": { "Allow": {} },
+        "Rules": [{
+          "Name": "PerIpRateLimit", "Priority": 0,
+          "Statement": { "RateBasedStatement": { "Limit": 10000, "AggregateKeyType": "IP", "EvaluationWindowSec": 300 } },
+          "Action": { "Block": {} },
+          "VisibilityConfig": { "CloudWatchMetricsEnabled": true, "MetricName": "UsaaApiPerIpRateLimit", "SampledRequestsEnabled": true }
+        }],
+        "VisibilityConfig": { "CloudWatchMetricsEnabled": true, "MetricName": "UsaaChatApiWebAcl", "SampledRequestsEnabled": true },
+        "Tags": [{ "Key": "Product", "Value": "usaanimeclub" }, { "Key": "Environment", "Value": "preview" }]
+      }
+    },
+    "ApiWebAclAssociation": {
+      "Type": "AWS::WAFv2::WebACLAssociation",
+      "DependsOn": ["RestStage"],
+      "Properties": {
+        "WebACLArn": { "Fn::GetAtt": ["ApiWebAcl", "Arn"] },
+        "ResourceArn": { "Fn::Sub": "arn:${AWS::Partition}:apigateway:${AWS::Region}::/restapis/${RestApi}/stages/prod" }
       }
     },
     "ExpirySweep": {
@@ -298,8 +396,8 @@
   },
   "Outputs": {
     "ChatApiUrl": {
-      "Description": "Public chat API endpoint",
-      "Value": { "Fn::Sub": "https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}" }
+      "Description": "WAF-protected public chat API endpoint",
+      "Value": { "Fn::Sub": "https://${RestApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/prod" }
     },
     "EventsApiId": {
       "Description": "AppSync Events API ID",
@@ -308,7 +406,20 @@
     "MediaBucketName": {
       "Description": "Private room attachment bucket",
       "Value": { "Ref": "MediaBucket" }
+    },
+    "RestApiName": {
+      "Description": "Chat REST API name for monitoring",
+      "Value": "usaanimeclub-preview-chat-rest"
+    },
+    "LegacyHttpApiId": {
+      "Description": "Legacy HTTP API identifier retained during endpoint migration",
+      "Value": { "Ref": "HttpApi" }
+    },
+    "ChatHandlerName": {
+      "Description": "Chat Lambda name for monitoring",
+      "Value": { "Ref": "ChatHandler" }
     }
   }
 }
+
 

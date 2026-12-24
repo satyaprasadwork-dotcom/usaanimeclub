@@ -5,16 +5,20 @@ USA Anime Club is an anime-first live chat with Global Chat and user-created pub
 ## Stack
 
 - Static HTML, CSS, and vanilla JavaScript deployed to Hostinger from the GitHub `main` branch. AWS Amplify Gen 3 remains available for preview and alternate deployments.
-- API Gateway HTTP API and AWS Lambda handle guest sessions, room membership, messages, reactions, invites, and media access.
+- API Gateway HTTP API and AWS Lambda handle guest sessions, room membership, messages, reactions, invites, moderation, and media access. The stage has a 100 requests/second rate limit and 200 request burst limit.
 - AWS AppSync Events delivers new messages and reaction updates over WebSockets.
-- DynamoDB stores users, rooms, membership, messages, presence, and reports. Message and media metadata expires after 12 hours; a scheduled sweep queries an expiry index every minute, with DynamoDB TTL as backup.
+- DynamoDB stores users, rooms, membership, messages, presence, and reports. Message and media metadata expires after 12 hours; reports expire after 30 days. A scheduled sweep queries the expiry index every minute, with DynamoDB TTL as backup.
 - Private S3 stores images and GIFs. Short-lived upload policies enforce the 6 MB limit at S3, and download links are issued after room membership and media-expiry checks.
 
 Guest sessions use signed random IDs, so people can pick a display name without an email or password. Names are unique. Private channel subscriptions are checked against room membership on the server.
 
 ## AWS backend
 
-The backend template and Lambda source are in aws-backend. The stack creates a private media bucket, DynamoDB table, AppSync Events API, Lambda authorizer, HTTP API, scheduled expiry sweep, and a Secrets Manager signing key. Run scripts/deploy-chat-backend.ps1 from PowerShell to update a backend environment and refresh its Amplify variables. The environment defaults to preview; pass `-Environment production` for the production stack.
+The backend template and Lambda source are in aws-backend. The stack creates a private media bucket, DynamoDB table, AppSync Events API, Lambda authorizer, HTTP API, scheduled expiry sweep, session signing key, and moderator key. Run scripts/deploy-chat-backend.ps1 from PowerShell to update a backend environment, deploy its CloudWatch operations stack, and refresh its Amplify variables. The environment defaults to preview; pass `-Environment production` for the production stack.
+
+The moderator console is at `/moderation/`. Read the `usaanimeclub/<environment>/moderator-key` value in AWS Secrets Manager with an IAM identity permitted to access it, then enter it in the console. The key is never sent to the public page until a moderator enters it. Reports can be dismissed or removed; removing a message also resolves pending reports for that message.
+
+The CloudWatch stack creates a dashboard plus alarms for Lambda errors, Lambda throttling, and API 5xx responses. Alarms have no notification target yet; they are visible in CloudWatch. Add an SNS email subscription if email alerts are wanted.
 
 The static site requires two public endpoint values in `config.js` for Hostinger, or Amplify environment variables for Amplify deployments:
 
@@ -27,7 +31,9 @@ Set `USAA_AWS_REGION` to `ap-south-1` if needed. `config.js` contains browser-vi
 
 Hostinger is connected to this GitHub repository's `main` branch and deploys each push to `usaanimeclub.com`. The AWS chat backend is deployed separately with `scripts/deploy-chat-backend.ps1`; its production endpoint values are committed in `config.js` so the Hostinger build can connect to it. Never put AWS credentials, signing keys, or other secrets in that file.
 
-The root `robots.txt` points crawlers to `sitemap.xml`. The sitemap contains only the public home and guide pages; it excludes dynamic chat, invite, and user-generated room URLs. `llms.txt` summarizes the public pages and current product behavior for tools that choose to read that proposed format.
+The root `robots.txt` points crawlers to `sitemap.xml`. The sitemap includes the home page, chat guides, watch-party and spoiler guides, privacy, terms, and community guidelines; it excludes dynamic chat, invite, user-generated rooms, and the noindex moderator console. `llms.txt` summarizes the public pages and current product behavior for tools that choose to read that proposed format.
+
+Google Search Console and Bing Webmaster Tools still require account access to verify the property and submit `https://usaanimeclub.com/sitemap.xml`. This repository does not have a connected webmaster-tools account.
 
 ## Amplify preview workflow
 
@@ -47,6 +53,21 @@ That script writes production API values to Amplify and deploys the Amplify fron
 
 Google's `gtag.js` and Microsoft Clarity are installed on the home page and chat guides using the site owner's supplied identifiers. These are public browser-side tracking identifiers, not AWS credentials.
 
+## Privacy and moderation
+
+- The public pages state the owner-provided 13+ age rule and 30-day report retention.
+- `/privacy/` explains guest data and provides JSON export and guest deletion controls. The guest session must still be available in that browser.
+- `/terms/` and `/community-guidelines/` describe the chat terms and reporting process.
+- Reports include a report index and expiry time. Old messages, attached media, and reactions are removed when a moderator removes the reported message.
+
+## Automated checks
+
+Pull requests and pushes to `main` run `.github/workflows/quality.yml`. It builds the static Amplify output and runs Python `unittest` coverage for malformed requests, report retention, moderator access, and atomic invite redemption.
+
+## API protection
+
+AWS WAF is attached to the regional API Gateway REST API. A rate-based rule blocks a source IP after 10,000 requests in a rolling five-minute window; the stage throttle is 100 requests/second with a 200-request burst. The old HTTP API is retained only during endpoint migration and must be removed after Hostinger and Amplify use the new REST API URL.
+
 ## Product behavior
 
 - Global Chat is open to all guests. The app offers three available name suggestions or accepts a name the user chooses.
@@ -64,8 +85,11 @@ Google's `gtag.js` and Microsoft Clarity are installed on the home page and chat
 - aws-backend/handler.py — HTTP API and chat logic
 - aws-backend/authorizer.py — guest-token and room-membership checks for WebSockets
 - aws-backend/template.json — preview AWS resources
+- aws-backend/operations-template.json — CloudWatch dashboard and alarms
 - scripts/build-amplify.mjs — static Amplify build
 - guides/index.html — user guide and blog
 - robots.txt, sitemap.xml, llms.txt — crawler and machine-readable site discovery files
+- privacy/, terms/, community-guidelines/, moderation/ — site policies and moderator review UI
+
 
 

@@ -1,0 +1,140 @@
+import json
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+os.environ.setdefault("CHAT_TABLE", "usaanimeclub-test-chat")
+os.environ.setdefault("MEDIA_BUCKET", "usaanimeclub-test-media")
+os.environ.setdefault("SESSION_SECRET_ARN", "test-session-secret")
+os.environ.setdefault("MODERATOR_SECRET_ARN", "test-moderator-secret")
+os.environ.setdefault("EVENTS_API_ID", "test-events-api")
+os.environ.setdefault("AWS_EC2_METADATA_DISABLED", "true")
+os.environ.setdefault("AWS_ACCESS_KEY_ID", "local-test-key")
+os.environ.setdefault("AWS_SECRET_ACCESS_KEY", "local-test-secret")
+os.environ.setdefault("AWS_DEFAULT_REGION", "ap-south-1")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aws-backend"))
+
+import handler
+
+
+class ChatHandlerTests(unittest.TestCase):
+    def test_invalid_json_returns_400(self):
+        result = handler.lambda_handler({
+            "rawPath": "/api/session",
+            "requestContext": {"http": {"method": "POST"}},
+            "body": "{"
+        }, None)
+
+        self.assertEqual(result["statusCode"], 400)
+        self.assertIn("could not be read", json.loads(result["body"])["error"])
+
+    def test_non_object_json_returns_400(self):
+        result = handler.lambda_handler({
+            "rawPath": "/api/session",
+            "requestContext": {"http": {"method": "POST"}},
+            "body": "[]"
+        }, None)
+
+        self.assertEqual(result["statusCode"], 400)
+        self.assertIn("JSON object", json.loads(result["body"])["error"])
+
+    @patch.object(handler, "profile_item", return_value={"display_name": "Mochi"})
+    @patch.object(handler, "require_member")
+    @patch.object(handler, "message_item_by_id", return_value={"id": "message-1", "room_id": "global"})
+    @patch.object(handler, "app_user", return_value="guest-1")
+    def test_report_has_expiry_and_review_index(self, _user, _message, _member, _profile):
+        table = Mock()
+        with patch.object(handler, "table", table), patch.object(handler.time, "time", return_value=1_800_000_000):
+            result = handler.handle_api({
+                "rawPath": "/api/messages/message-1/report",
+                "requestContext": {"http": {"method": "POST"}},
+                "body": json.dumps({"reason": "Spoiler without a warning"})
+            })
+
+        self.assertEqual(result["statusCode"], 201)
+        item = table.put_item.call_args.kwargs["Item"]
+        self.assertEqual(item["gsi1pk"], "REPORTS")
+        self.assertEqual(item["expires_at"], 1_800_000_000 + handler.REPORT_TTL)
+        self.assertEqual(item["status"], "pending")
+        self.assertEqual(item["reporter_name"], "Mochi")
+
+    def test_moderation_requires_the_shared_key(self):
+        with patch.object(handler, "get_moderator_secret", return_value=b"test-key"):
+            with self.assertRaises(handler.ChatError) as error:
+                handler.moderation_response({"headers": {}}, "GET", "/api/moderation/reports", {})
+
+        self.assertEqual(error.exception.status, 401)
+
+    @patch.object(handler, "query_user_memberships", return_value=[])
+    @patch.object(handler, "app_user", return_value="guest-1")
+    def test_rest_api_event_removes_stage_prefix(self, _user, _memberships):
+        result = handler.handle_api({
+            "path": "/prod/api/rooms/members",
+            "httpMethod": "GET",
+            "requestContext": {"stage": "prod"}
+        })
+
+        self.assertEqual(result["statusCode"], 200)
+        self.assertEqual(json.loads(result["body"]), {"memberships": []})
+
+    @patch.object(handler, "member_item", return_value=None)
+    @patch.object(handler, "room_item", return_value={"id": "private-room"})
+    def test_private_invite_use_and_membership_are_one_transaction(self, _room, _member):
+        invite = {"room_id": "private-room", "expires_at": 1_900_000_000, "uses": 0, "max_uses": 50}
+        table = Mock(name="chat-table")
+        table.name = "test-chat-table"
+        table.get_item.return_value = {"Item": invite}
+        ddb = Mock()
+        with patch.object(handler, "table", table), patch.object(handler, "ddb", ddb), patch.object(handler.time, "time", return_value=1_800_000_000):
+            result = handler.join_private("guest-1", "invite-code")
+
+        self.assertEqual(result, {"room_id": "private-room"})
+        items = ddb.meta.client.transact_write_items.call_args.kwargs["TransactItems"]
+        self.assertEqual(len(items), 2)
+        self.assertIn("Update", items[0])
+        self.assertIn("Put", items[1])
+
+    @patch.object(handler, "publish_event")
+    @patch.object(handler, "require_member")
+    @patch.object(handler, "message_item_by_id")
+    def test_reaction_add_uses_a_transaction(self, message_lookup, _member, _publish):
+        original = {"id": "message-1", "room_id": "global", "pk": "ROOM#global", "sk": "MSG#one", "user_id": "guest-2", "display_name": "Neko", "body": "Nice episode", "created_at": "2026-01-01T00:00:00+00:00", "reactions": {}}
+        updated = {**original, "reactions": {"🔥": 1}}
+        message_lookup.side_effect = [original, updated]
+        table = Mock(name="chat-table")
+        table.name = "test-chat-table"
+        table.get_item.return_value = {}
+        ddb = Mock()
+        with patch.object(handler, "table", table), patch.object(handler, "ddb", ddb):
+            result = handler.toggle_reaction("message-1", "guest-1", "🔥")
+
+        self.assertEqual(result, {"🔥": 1})
+        items = ddb.meta.client.transact_write_items.call_args.kwargs["TransactItems"]
+        self.assertEqual(len(items), 2)
+        self.assertIn("Put", items[0])
+        self.assertIn("Update", items[1])
+
+    @patch.object(handler, "query_all_rooms", return_value=[])
+    @patch.object(handler, "reports_for_user", return_value=[])
+    @patch.object(handler, "query_user_invites", return_value=[{"pk": "INVITE#code", "sk": "META"}])
+    @patch.object(handler, "query_room_messages")
+    @patch.object(handler, "query_user_memberships", return_value=[{"pk": "ROOM#global", "sk": "MEMBER#guest-1", "room_id": "global"}])
+    @patch.object(handler, "profile_item", return_value={"display_name": "Mochi"})
+    def test_data_delete_removes_profile_membership_message_and_invite(self, _profile, _memberships, room_messages, _invites, _reports, _rooms):
+        room_messages.return_value = [{"id": "message-1", "pk": "ROOM#global", "sk": "MSG#one", "user_id": "guest-1"}]
+        table = Mock()
+        table.query.return_value = {"Items": []}
+        with patch.object(handler, "table", table):
+            result = handler.delete_guest_data("guest-1")
+
+        self.assertEqual(result["deleted_messages"], 1)
+        self.assertEqual(result["removed_reactions"], 0)
+        self.assertTrue(any(call.kwargs.get("Key") == {"pk": "INVITE#code", "sk": "META"} for call in table.delete_item.call_args_list))
+        self.assertTrue(any(call.kwargs.get("Key") == {"pk": "USER#guest-1", "sk": "PROFILE"} for call in table.delete_item.call_args_list))
+
+
+if __name__ == "__main__":
+    unittest.main()
+

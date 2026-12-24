@@ -9,10 +9,10 @@ import secrets
 import time
 import uuid
 from datetime import datetime, timezone
-from urllib.parse import unquote, urlparse
+from urllib.parse import unquote, urlencode, urlparse
 
 import boto3
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import Attr, Key
 from botocore.auth import SigV4Auth
 from botocore.awsrequest import AWSRequest
 from botocore.exceptions import ClientError
@@ -24,7 +24,9 @@ ddb = boto3.resource("dynamodb")
 table = ddb.Table(os.environ["CHAT_TABLE"])
 s3 = boto3.client("s3")
 session_secret = None
+moderator_secret = None
 MESSAGE_TTL = 12 * 60 * 60
+REPORT_TTL = 30 * 24 * 60 * 60
 PRESENCE_TTL = 90
 ALLOWED_MEDIA = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 NAME_PARTS = [
@@ -54,7 +56,7 @@ def response(status, body=None):
             "content-type": "application/json; charset=utf-8",
             "cache-control": "no-store",
             "access-control-allow-origin": "*",
-            "access-control-allow-headers": "authorization,content-type",
+            "access-control-allow-headers": "authorization,content-type,x-moderator-key",
             "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS"
         },
         "body": "" if body is None else json.dumps(body, separators=(",", ":"), default=str)
@@ -69,6 +71,16 @@ def get_secret():
         )["SecretString"]
         session_secret = value.encode("utf-8")
     return session_secret
+
+
+def get_moderator_secret():
+    global moderator_secret
+    if moderator_secret is None:
+        value = boto3.client("secretsmanager").get_secret_value(
+            SecretId=os.environ["MODERATOR_SECRET_ARN"]
+        )["SecretString"]
+        moderator_secret = value.encode("utf-8")
+    return moderator_secret
 
 
 def issue_token(user_id):
@@ -168,6 +180,22 @@ def query_user_memberships(user_id):
         args = {
             "IndexName": "ByGroup",
             "KeyConditionExpression": Key("gsi1pk").eq(f"USER#{user_id}")
+        }
+        if start:
+            args["ExclusiveStartKey"] = start
+        result = table.query(**args)
+        items.extend(result.get("Items", []))
+        start = result.get("LastEvaluatedKey")
+        if not start:
+            return items
+
+
+def query_user_invites(user_id):
+    items, start = [], None
+    while True:
+        args = {
+            "IndexName": "ByGroup",
+            "KeyConditionExpression": Key("gsi1pk").eq(f"INVITER#{user_id}")
         }
         if start:
             args["ExclusiveStartKey"] = start
@@ -283,6 +311,7 @@ def new_invite_item(room_id, user_id):
     now = int(time.time())
     return code, {
         "pk": f"INVITE#{code}", "sk": "META", "entity": "invite",
+        "gsi1pk": f"INVITER#{user_id}", "gsi1sk": f"{now:010d}#INVITE#{code}",
         "room_id": room_id, "created_by": user_id, "uses": 0,
         "max_uses": 50, "created_at": now, "expires_at": now + 7 * 24 * 3600
     }
@@ -580,9 +609,224 @@ def online_count(room_id):
         query_args["ExclusiveStartKey"] = start
 
 
+def reports_for_user(user_id=None, pending_only=False):
+    query_args = {
+        "IndexName": "ByGroup",
+        "KeyConditionExpression": Key("gsi1pk").eq("REPORTS"),
+        "ScanIndexForward": False
+    }
+    filters = []
+    if user_id:
+        filters.append(Attr("user_id").eq(user_id))
+    if pending_only:
+        filters.append(Attr("status").eq("pending"))
+    if filters:
+        query_args["FilterExpression"] = filters[0]
+        for expression in filters[1:]:
+            query_args["FilterExpression"] = query_args["FilterExpression"] & expression
+    rows, start = [], None
+    while True:
+        if start:
+            query_args["ExclusiveStartKey"] = start
+        page = table.query(**query_args)
+        rows.extend(page.get("Items", []))
+        start = page.get("LastEvaluatedKey")
+        if not start:
+            return rows
+
+
+def query_room_messages(room_id):
+    rows, start = [], None
+    query_args = {
+        "KeyConditionExpression": Key("pk").eq(f"ROOM#{room_id}") & Key("sk").begins_with("MSG#"),
+        "ScanIndexForward": True
+    }
+    while True:
+        if start:
+            query_args["ExclusiveStartKey"] = start
+        page = table.query(**query_args)
+        rows.extend(page.get("Items", []))
+        start = page.get("LastEvaluatedKey")
+        if not start:
+            return rows
+
+
+def remove_message(message):
+    media_path = message.get("media_path")
+    if media_path:
+        s3.delete_object(Bucket=os.environ["MEDIA_BUCKET"], Key=media_path)
+        table.delete_item(Key={"pk": f"MEDIA#{media_path}", "sk": "META"})
+    query_args = {
+        "KeyConditionExpression": Key("pk").eq(f"MESSAGE#{message['id']}") & Key("sk").begins_with("REACTION#")
+    }
+    while True:
+        page = table.query(**query_args)
+        for reaction in page.get("Items", []):
+            table.delete_item(Key={"pk": reaction["pk"], "sk": reaction["sk"]})
+        start = page.get("LastEvaluatedKey")
+        if not start:
+            break
+        query_args["ExclusiveStartKey"] = start
+    table.delete_item(Key={"pk": message["pk"], "sk": message["sk"]})
+
+
+def delete_guest_data(user_id):
+    profile = profile_item(user_id)
+    memberships = query_user_memberships(user_id)
+    room_ids = {item["room_id"] for item in memberships}
+    room_ids.add("global")
+    deleted_messages = 0
+    removed_reactions = 0
+    for room_id in sorted(room_ids):
+        for message in query_room_messages(room_id):
+            reaction_args = {
+                "KeyConditionExpression": Key("pk").eq(f"MESSAGE#{message['id']}") & Key("sk").begins_with("REACTION#")
+            }
+            reactions, start = [], None
+            while True:
+                if start:
+                    reaction_args["ExclusiveStartKey"] = start
+                page = table.query(**reaction_args)
+                reactions.extend(page.get("Items", []))
+                start = page.get("LastEvaluatedKey")
+                if not start:
+                    break
+            if message.get("user_id") == user_id:
+                remove_message(message)
+                deleted_messages += 1
+                continue
+            own_reactions = [reaction for reaction in reactions if reaction.get("user_id") == user_id]
+            if not own_reactions:
+                continue
+            for reaction in own_reactions:
+                table.delete_item(Key={"pk": reaction["pk"], "sk": reaction["sk"]})
+            counts = dict(message.get("reactions") or {})
+            for reaction in own_reactions:
+                emoji = reaction["emoji"]
+                counts[emoji] = max(0, int(counts.get(emoji, 0)) - 1)
+                if counts[emoji] == 0:
+                    counts.pop(emoji)
+            table.update_item(
+                Key={"pk": message["pk"], "sk": message["sk"]},
+                UpdateExpression="SET reactions = :reactions",
+                ExpressionAttributeValues={":reactions": counts}
+            )
+            removed_reactions += len(own_reactions)
+    for report in reports_for_user(user_id=user_id):
+        table.delete_item(Key={"pk": report["pk"], "sk": report["sk"]})
+    for invite in query_user_invites(user_id):
+        table.delete_item(Key={"pk": invite["pk"], "sk": invite["sk"]})
+    media_args = {
+        "IndexName": "ByExpiry",
+        "KeyConditionExpression": Key("gsi3pk").eq("EXPIRY"),
+        "FilterExpression": Attr("entity").eq("media") & Attr("user_id").eq(user_id)
+    }
+    start = None
+    while True:
+        if start:
+            media_args["ExclusiveStartKey"] = start
+        page = table.query(**media_args)
+        for media in page.get("Items", []):
+            s3.delete_object(Bucket=os.environ["MEDIA_BUCKET"], Key=media["path"])
+            table.delete_item(Key={"pk": media["pk"], "sk": media["sk"]})
+        start = page.get("LastEvaluatedKey")
+        if not start:
+            break
+    for membership in memberships:
+        table.delete_item(Key={"pk": membership["pk"], "sk": membership["sk"]})
+    for room_id in room_ids:
+        table.delete_item(Key={"pk": f"PRESENCE#{room_id}", "sk": f"USER#{user_id}"})
+    if profile:
+        table.delete_item(
+            Key={"pk": f"NAME#{profile['display_name'].casefold()}", "sk": "CLAIM"},
+            ConditionExpression="user_id = :user",
+            ExpressionAttributeValues={":user": user_id}
+        )
+        table.delete_item(Key={"pk": f"USER#{user_id}", "sk": "PROFILE"})
+    anonymized_rooms = 0
+    for room in query_all_rooms():
+        if room.get("created_by") == user_id and room.get("id") != "global":
+            table.update_item(
+                Key={"pk": room["pk"], "sk": room["sk"]},
+                UpdateExpression="SET created_by = :deleted",
+                ExpressionAttributeValues={":deleted": "deleted guest"}
+            )
+            anonymized_rooms += 1
+    return {
+        "deleted_messages": deleted_messages,
+        "removed_reactions": removed_reactions,
+        "anonymized_rooms": anonymized_rooms
+    }
+
+
+def moderation_response(event, method, path, body):
+    headers = event.get("headers") or {}
+    supplied = headers.get("x-moderator-key") or headers.get("X-Moderator-Key") or ""
+    if not supplied or not hmac.compare_digest(supplied.encode("utf-8"), get_moderator_secret()):
+        raise ChatError("Moderator sign-in is required.", 401)
+    if path == "/api/moderation/reports" and method == "GET":
+        reports = reports_for_user(pending_only=True)[:100]
+        rows = []
+        for report in reports:
+            message = message_item_by_id(report.get("message_id", ""))
+            rows.append({
+                "id": report["pk"].removeprefix("REPORT#"),
+                "reason": report.get("reason", "Community report"),
+                "created_at": report.get("created_at"),
+                "reporter_name": report.get("reporter_name", "Guest"),
+                "message": clean_message(message) if message else None
+            })
+        return response(200, {"reports": rows})
+    match = re.fullmatch(r"/api/moderation/reports/([a-f0-9]+)/review", path)
+    if match and method == "POST":
+        report_id = match.group(1)
+        report = table.get_item(Key={"pk": f"REPORT#{report_id}", "sk": "META"}).get("Item")
+        if not report or report.get("expires_at", 0) <= int(time.time()):
+            raise ChatError("That report has expired or was removed.", 404)
+        action = str(body.get("action", ""))
+        if action not in ("dismiss", "remove"):
+            raise ChatError("Choose dismiss or remove.")
+        if action == "remove":
+            message = message_item_by_id(report.get("message_id", ""))
+            if message:
+                remove_message(message)
+            related = reports_for_user()
+            for item in related:
+                if item.get("message_id") == report.get("message_id") and item.get("status", "pending") == "pending":
+                    table.update_item(
+                        Key={"pk": item["pk"], "sk": item["sk"]},
+                        UpdateExpression="SET #status = :status, reviewed_at = :reviewed",
+                        ExpressionAttributeNames={"#status": "status"},
+                        ExpressionAttributeValues={":status": "removed", ":reviewed": datetime.now(timezone.utc).isoformat()}
+                    )
+            return response(200, {"ok": True, "action": "remove"})
+        table.update_item(
+            Key={"pk": report["pk"], "sk": report["sk"]},
+            UpdateExpression="SET #status = :status, reviewed_at = :reviewed",
+            ExpressionAttributeNames={"#status": "status"},
+            ExpressionAttributeValues={":status": "dismissed", ":reviewed": datetime.now(timezone.utc).isoformat()}
+        )
+        return response(200, {"ok": True, "action": "dismiss"})
+    raise ChatError("Route not found.", 404)
+
+
+def event_query_string(event):
+    raw = event.get("rawQueryString")
+    if isinstance(raw, str) and raw:
+        return raw
+    values = event.get("queryStringParameters") or {}
+    return urlencode(values, doseq=True)
+
+
 def handle_api(event):
-    method = event.get("requestContext", {}).get("http", {}).get("method", "GET").upper()
-    path = unquote(event.get("rawPath", "/"))
+    request_context = event.get("requestContext", {})
+    method = (request_context.get("http", {}).get("method") or event.get("httpMethod") or "GET").upper()
+    path = unquote(event.get("rawPath") or event.get("path") or "/")
+    stage = request_context.get("stage")
+    if stage and stage != "$default" and path.startswith(f"/{stage}/"):
+        path = path[len(stage) + 1:]
+    elif stage and stage != "$default" and path == f"/{stage}":
+        path = "/"
     if method == "OPTIONS":
         return response(204)
     body = {}
@@ -598,7 +842,30 @@ def handle_api(event):
         ensure_global_room()
         create_membership("global", user_id)
         return response(200, {"user_id": user_id, "token": issue_token(user_id)})
+    if path.startswith("/api/moderation/"):
+        return moderation_response(event, method, path, body)
     user_id = app_user(event)
+    if path == "/api/data/export" and method == "GET":
+        profile = profile_item(user_id)
+        memberships = query_user_memberships(user_id)
+        rooms = {room["id"]: room for room in query_all_rooms()}
+        return response(200, {
+            "guest": {"id": user_id, "display_name": profile.get("display_name") if profile else None},
+            "memberships": [
+                {"room_id": item["room_id"], "room_name": rooms.get(item["room_id"], {}).get("name", "Unknown room")}
+                for item in memberships
+            ],
+            "invites": [
+                {"invite_code": item["pk"].removeprefix("INVITE#"), "room_id": item.get("room_id"), "created_at": item.get("created_at"), "expires_at": item.get("expires_at"), "uses": item.get("uses")}
+                for item in query_user_invites(user_id)
+            ],
+            "reports": [
+                {"id": item["pk"].removeprefix("REPORT#"), "reason": item.get("reason"), "created_at": item.get("created_at"), "status": item.get("status", "pending")}
+                for item in reports_for_user(user_id=user_id)
+            ]
+        })
+    if path == "/api/data" and method == "DELETE":
+        return response(200, {"ok": True, **delete_guest_data(user_id)})
     if path == "/api/profile/suggestions" and method == "GET":
         suggestions = []
         while len(suggestions) < 3:
@@ -687,7 +954,7 @@ def handle_api(event):
     match = re.fullmatch(r"/api/rooms/([^/]+)/messages", path)
     if match and method == "GET":
         from urllib.parse import parse_qs
-        query = parse_qs(event.get("rawQueryString", ""))
+        query = parse_qs(event_query_string(event))
         before = (query.get("before") or [None])[0]
         limit = (query.get("limit") or ["50"])[0]
         return response(200, list_messages(match.group(1), user_id, before, limit))
@@ -704,11 +971,17 @@ def handle_api(event):
             raise ChatError("That message has expired or was removed.", 404)
         require_member(message["room_id"], user_id)
         report_id = uuid.uuid4().hex
+        profile = profile_item(user_id)
+        created_at = datetime.now(timezone.utc).isoformat()
+        expires_at = int(time.time()) + REPORT_TTL
         table.put_item(Item={
             "pk": f"REPORT#{report_id}", "sk": "META", "entity": "report",
+            "gsi1pk": "REPORTS", "gsi1sk": f"{created_at}#{report_id}",
+            "gsi3pk": "EXPIRY", "gsi3sk": f"{expires_at:010d}#REPORT#{report_id}#META",
             "message_id": match.group(1), "user_id": user_id,
+            "reporter_name": profile.get("display_name", "Guest") if profile else "Guest",
             "reason": str(body.get("reason", "Community report"))[:120],
-            "created_at": datetime.now(timezone.utc).isoformat()
+            "created_at": created_at, "status": "pending", "expires_at": expires_at
         })
         return response(201, {"ok": True})
     match = re.fullmatch(r"/api/rooms/([^/]+)/online", path)
@@ -761,7 +1034,7 @@ def handle_api(event):
         return response(200, {"upload_url": upload["url"], "fields": upload["fields"]})
     if path == "/api/media/download" and method == "GET":
         from urllib.parse import parse_qs
-        key = (parse_qs(event.get("rawQueryString", "")).get("path") or [""])[0]
+        key = (parse_qs(event_query_string(event)).get("path") or [""])[0]
         room_id = key.split("/", 1)[0]
         require_member(room_id, user_id)
         media = table.get_item(Key={"pk": f"MEDIA#{key}", "sk": "META"}).get("Item")
@@ -843,4 +1116,5 @@ def lambda_handler(event, context):
     except Exception:
         log.exception("Chat API request failed")
         return response(500, {"error": "The chat service had a problem. Try again."})
+
 
