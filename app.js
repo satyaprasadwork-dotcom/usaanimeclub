@@ -23,7 +23,8 @@
     pendingObjectUrl: null,
     mediaUrls: new Map(),
     mediaRequests: new Map(),
-    loading: false
+    loading: false,
+    connectionAlertShown: false
   };
 
   const $ = selector => document.querySelector(selector);
@@ -244,7 +245,7 @@
       if (profileResult.error) throw profileResult.error;
       state.user = { id: session.user.id, display_name: profileResult.data?.display_name || "", color: palettes[Math.abs(hash(profileResult.data?.display_name || session.user.id)) % palettes.length] };
       await loadLiveRooms();
-      setConnectionBadge("LIVE", "live");
+      setConnectionBadge("CONNECTING", "connecting");
       enableChatControls();
       if (state.user.display_name) {
         setUser(state.user.display_name, session.user.id);
@@ -355,8 +356,18 @@
       if (String(roomId) === String(state.activeRoomId)) renderRoomHeader();
     });
     state.activeChannels = [messages, presence];
+    setConnectionBadge("CONNECTING", "connecting");
     messages.subscribe(status => {
-      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") showToast("Live updates paused. Refresh to reconnect.");
+      if (status === "SUBSCRIBED") {
+        state.connectionAlertShown = false;
+        setConnectionBadge("LIVE", "live");
+      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        setConnectionBadge("RECONNECTING", "connecting");
+        if (!state.connectionAlertShown) {
+          showToast("Live updates paused. Reconnecting now.");
+          state.connectionAlertShown = true;
+        }
+      }
     });
     presence.subscribe(async status => {
       if (status === "SUBSCRIBED") {
