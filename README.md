@@ -43,6 +43,10 @@ To update the AWS production backend and its Amplify production environment, run
 
 That script writes production API values to Amplify and deploys the Amplify frontend with `aws amplifygen3 deploy --env production`.
 
+## Analytics
+
+Google's `gtag.js` and Microsoft Clarity are installed on the home page and chat guides using the site owner's supplied identifiers. These are public browser-side tracking identifiers, not AWS credentials.
+
 ## Product behavior
 
 - Global Chat is open to all guests. The app offers three available name suggestions or accepts a name the user chooses.
