@@ -637,7 +637,7 @@
     const report = event.target.closest("[data-report]");
     if (report) {
       if (!state.chat) { showToast("Chat is offline. Try again when the live service reconnects."); return; }
-      state.chat.rpc("report_message", { p_message_id: report.dataset.report, p_reason: "Community report" }).then(({ error }) => showToast(error ? "Couldn’t send report." : "Thanks — a moderator will take a look."));
+      state.chat.rpc("report_message", { p_message_id: report.dataset.report, p_reason: "Community report" }).then(({ error }) => showToast(error ? "Couldn’t send report." : "Thanks — your report was submitted."));
     }
   }
 
