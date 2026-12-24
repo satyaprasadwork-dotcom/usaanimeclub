@@ -7,7 +7,7 @@ const outputDirectory = resolve(projectRoot, "dist");
 
 await mkdir(outputDirectory, { recursive: true });
 
-const publicFiles = ["index.html", "styles.css", "app.js", "aws-chat-client.js", "robots.txt", "sitemap.xml", "llms.txt", "config.js"];
+const publicFiles = ["index.html", "styles.css", "app.js", "aws-chat-client.js", "robots.txt", "sitemap.xml", "llms.txt", "favicon.svg", "config.js"];
 for (const file of publicFiles.filter(file => file !== "config.js")) {
   await copyFile(resolve(projectRoot, file), resolve(outputDirectory, file));
 }
