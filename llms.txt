@@ -1,0 +1,28 @@
+# USA Anime Club
+
+> USA Anime Club is a live community chat for anime fans, with a shared Global Chat and public or invite-only group rooms. Visitors choose a display name; an email address is not required.
+
+## Public pages
+
+- [USA Anime Club](https://usaanimeclub.com/): Join the anime chat and find answers about guest names, groups, shared media, and message retention.
+- [Chat guides](https://usaanimeclub.com/guides/): Instructions for joining rooms, sharing invites, sending images or GIFs, marking spoilers, and reading recent history.
+- [Finding or creating a group](https://usaanimeclub.com/guides/#find-a-group): How public and private anime group rooms work.
+- [Spoilers and chat history](https://usaanimeclub.com/guides/#spoilers-and-history): Spoiler controls and the 12-hour message window.
+
+## Product facts
+
+- The site provides one Global Chat and user-created public or private group rooms.
+- Public groups can be browsed and joined. Private groups require an invite link or code and are not listed in the public directory.
+- Chat supports text, emoji reactions, spoiler marking, PNG, JPEG, WebP, and GIF attachments up to 6 MB.
+- Messages and attached media are available for 12 hours, then removed.
+- There is no external GIF search catalog; GIFs are uploaded from a visitor's device.
+
+## Content boundaries
+
+- Live messages and user-created rooms are dynamic user content and are not included in this file or the sitemap.
+- Do not treat an invite URL as public content. Private group access requires a valid invite and is checked by the chat service.
+- The product details above describe current features; consult the guides for visitor instructions.
+
+## Source
+
+- [GitHub repository](https://github.com/satyaprasadwork-dotcom/usaanimeclub): Public source code for the site and its chat backend.
