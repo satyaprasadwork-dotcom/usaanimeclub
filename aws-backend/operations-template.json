@@ -2,62 +2,120 @@
   "AWSTemplateFormatVersion": "2010-09-09",
   "Description": "USA Anime Club production and preview service dashboard and alarms",
   "Parameters": {
-    "Environment": { "Type": "String", "AllowedValues": ["preview", "production"] },
-    "ChatHandlerName": { "Type": "String" },
-    "RestApiName": { "Type": "String" }
+    "Environment": {
+      "Type": "String",
+      "AllowedValues": [
+        "preview",
+        "production"
+      ]
+    },
+    "ChatHandlerName": {
+      "Type": "String"
+    },
+    "RestApiName": {
+      "Type": "String"
+    }
   },
   "Resources": {
     "ChatLambdaErrorsAlarm": {
       "Type": "AWS::CloudWatch::Alarm",
       "Properties": {
-        "AlarmName": { "Fn::Sub": "usaanimeclub-${Environment}-chat-lambda-errors" },
+        "AlarmName": {
+          "Fn::Sub": "usaanimeclub-${Environment}-chat-lambda-errors"
+        },
         "AlarmDescription": "Chat Lambda reported one or more errors in five minutes",
-        "Namespace": "AWS/Lambda", "MetricName": "Errors", "Statistic": "Sum",
-        "Dimensions": [{ "Name": "FunctionName", "Value": { "Ref": "ChatHandlerName" } }],
-        "Period": 300, "EvaluationPeriods": 1, "DatapointsToAlarm": 1,
-        "Threshold": 1, "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Errors",
+        "Statistic": "Sum",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "ChatHandlerName"
+            }
+          }
+        ],
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
         "TreatMissingData": "notBreaching"
       }
     },
     "ChatLambdaThrottlesAlarm": {
       "Type": "AWS::CloudWatch::Alarm",
       "Properties": {
-        "AlarmName": { "Fn::Sub": "usaanimeclub-${Environment}-chat-lambda-throttles" },
+        "AlarmName": {
+          "Fn::Sub": "usaanimeclub-${Environment}-chat-lambda-throttles"
+        },
         "AlarmDescription": "Chat Lambda invocations were throttled in five minutes",
-        "Namespace": "AWS/Lambda", "MetricName": "Throttles", "Statistic": "Sum",
-        "Dimensions": [{ "Name": "FunctionName", "Value": { "Ref": "ChatHandlerName" } }],
-        "Period": 300, "EvaluationPeriods": 1, "DatapointsToAlarm": 1,
-        "Threshold": 1, "ComparisonOperator": "GreaterThanOrEqualToThreshold",
-        "TreatMissingData": "notBreaching"
-      }
-    },
-    "HttpApiServerErrorsAlarm": {
-      "Type": "AWS::CloudWatch::Alarm",
-      "Properties": {
-        "AlarmName": { "Fn::Sub": "usaanimeclub-${Environment}-api-server-errors" },
-        "AlarmDescription": "Five or more REST API 5xx responses in five minutes",
-        "Namespace": "AWS/ApiGateway", "MetricName": "5XXError", "Statistic": "Sum",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Throttles",
+        "Statistic": "Sum",
         "Dimensions": [
-          { "Name": "ApiName", "Value": { "Ref": "RestApiName" } },
-          { "Name": "Stage", "Value": "$default" }
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "ChatHandlerName"
+            }
+          }
         ],
-        "Period": 300, "EvaluationPeriods": 1, "DatapointsToAlarm": 1,
-        "Threshold": 5, "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
         "TreatMissingData": "notBreaching"
       }
     },
     "OperationsDashboard": {
       "Type": "AWS::CloudWatch::Dashboard",
       "Properties": {
-        "DashboardName": { "Fn::Sub": "usaanimeclub-${Environment}-operations" },
+        "DashboardName": {
+          "Fn::Sub": "usaanimeclub-${Environment}-operations"
+        },
         "DashboardBody": {
-          "Fn::Sub": "{\"widgets\":[{\"type\":\"metric\",\"x\":0,\"y\":0,\"width\":12,\"height\":6,\"properties\":{\"title\":\"Chat Lambda health\",\"view\":\"timeSeries\",\"region\":\"${AWS::Region}\",\"stat\":\"Sum\",\"period\":300,\"metrics\":[[\"AWS/Lambda\",\"Invocations\",\"FunctionName\",\"${ChatHandlerName}\"],[\"AWS/Lambda\",\"Errors\",\"FunctionName\",\"${ChatHandlerName}\"],[\"AWS/Lambda\",\"Throttles\",\"FunctionName\",\"${ChatHandlerName}\"]]}},{\"type\":\"metric\",\"x\":12,\"y\":0,\"width\":12,\"height\":6,\"properties\":{\"title\":\"Chat API traffic and errors\",\"view\":\"timeSeries\",\"region\":\"${AWS::Region}\",\"stat\":\"Sum\",\"period\":300,\"metrics\":[[\"AWS/ApiGateway\",\"Count\",\"ApiName\",\"${RestApiName}\",\"Stage\",\"prod\"],[\"AWS/ApiGateway\",\"4XXError\",\"ApiName\",\"${RestApiName}\",\"Stage\",\"prod\"],[\"AWS/ApiGateway\",\"5XXError\",\"ApiName\",\"${RestApiName}\",\"Stage\",\"prod\"]]}}]}"
+          "Fn::Sub": "{\"widgets\":[{\"type\":\"metric\",\"x\":0,\"y\":0,\"width\":12,\"height\":6,\"properties\":{\"title\":\"Chat Lambda health\",\"view\":\"timeSeries\",\"region\":\"${AWS::Region}\",\"stat\":\"Sum\",\"period\":300,\"metrics\":[[\"AWS/Lambda\",\"Invocations\",\"FunctionName\",\"${ChatHandlerName}\"],[\"AWS/Lambda\",\"Errors\",\"FunctionName\",\"${ChatHandlerName}\"],[\"AWS/Lambda\",\"Throttles\",\"FunctionName\",\"${ChatHandlerName}\"]]}},{\"type\":\"metric\",\"x\":12,\"y\":0,\"width\":12,\"height\":6,\"properties\":{\"title\":\"REST API traffic and errors\",\"view\":\"timeSeries\",\"region\":\"${AWS::Region}\",\"stat\":\"Sum\",\"period\":300,\"metrics\":[[\"AWS/ApiGateway\",\"Count\",\"ApiName\",\"${RestApiName}\",\"Stage\",\"prod\"],[\"AWS/ApiGateway\",\"4XXError\",\"ApiName\",\"${RestApiName}\",\"Stage\",\"prod\"],[\"AWS/ApiGateway\",\"5XXError\",\"ApiName\",\"${RestApiName}\",\"Stage\",\"prod\"]]}}]}"
         }
+      }
+    },
+    "RestApiServerErrorsAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "usaanimeclub-${Environment}-api-server-errors"
+        },
+        "AlarmDescription": "Five or more REST API 5xx responses in five minutes",
+        "Namespace": "AWS/ApiGateway",
+        "MetricName": "5XXError",
+        "Statistic": "Sum",
+        "Dimensions": [
+          {
+            "Name": "ApiName",
+            "Value": {
+              "Ref": "RestApiName"
+            }
+          },
+          {
+            "Name": "Stage",
+            "Value": "prod"
+          }
+        ],
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 5,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching"
       }
     }
   },
   "Outputs": {
-    "DashboardName": { "Value": { "Ref": "OperationsDashboard" } }
+    "DashboardName": {
+      "Value": {
+        "Ref": "OperationsDashboard"
+      }
+    }
   }
 }
-
