@@ -15,6 +15,7 @@ import boto3
 from boto3.dynamodb.conditions import Key
 from botocore.auth import SigV4Auth
 from botocore.awsrequest import AWSRequest
+from botocore.exceptions import ClientError
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
@@ -37,6 +38,13 @@ class ChatError(Exception):
     def __init__(self, message, status=400):
         self.message = message
         self.status = status
+
+
+def is_conditional_failure(error):
+    return (
+        isinstance(error, ClientError)
+        and error.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException"
+    )
 
 
 def response(status, body=None):
@@ -132,8 +140,8 @@ def ensure_global_room():
             },
             ConditionExpression="attribute_not_exists(pk)"
         )
-    except Exception as exc:
-        if "ConditionalCheckFailed" not in str(exc):
+    except ClientError as exc:
+        if not is_conditional_failure(exc):
             raise
 
 
@@ -197,8 +205,8 @@ def create_membership(room_id, user_id, role="member"):
             },
             ConditionExpression="attribute_not_exists(pk)"
         )
-    except Exception as exc:
-        if "ConditionalCheckFailed" not in str(exc):
+    except ClientError as exc:
+        if not is_conditional_failure(exc):
             raise
 
 
@@ -356,8 +364,8 @@ def send_message(room_id, user_id, data):
             ConditionExpression="attribute_not_exists(last_message_at) OR last_message_at <= :min",
             ExpressionAttributeValues={":now": now_seconds, ":min": now_seconds - 1}
         )
-    except Exception as exc:
-        if "ConditionalCheckFailed" in str(exc):
+    except ClientError as exc:
+        if is_conditional_failure(exc):
             raise ChatError("Slow down a sec — let the room catch up.", 429)
         raise
     created = datetime.now(timezone.utc).isoformat()
@@ -455,8 +463,10 @@ def handle_api(event):
                 )
                 table.delete_item(Key={"pk": f"NAME#{name.lower()}", "sk": "CLAIM"})
                 suggestions.append(name)
-            except Exception:
-                continue
+            except ClientError as exc:
+                if is_conditional_failure(exc):
+                    continue
+                raise
         return response(200, {"suggestions": suggestions})
     if path == "/api/profile" and method == "GET":
         profile = profile_item(user_id)
@@ -473,8 +483,10 @@ def handle_api(event):
                 ConditionExpression="attribute_not_exists(pk) OR user_id = :user",
                 ExpressionAttributeValues={":user": user_id}
             )
-        except Exception:
-            raise ChatError("That name is taken.", 409)
+        except ClientError as exc:
+            if is_conditional_failure(exc):
+                raise ChatError("That name is taken.", 409)
+            raise
         table.put_item(Item={
             "pk": f"USER#{user_id}", "sk": "PROFILE", "entity": "profile",
             "user_id": user_id, "display_name": name
