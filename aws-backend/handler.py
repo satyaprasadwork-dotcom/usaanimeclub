@@ -624,22 +624,44 @@ def handle_api(event):
             raise ChatError("Use 3–24 letters, numbers, spaces, _ or -.")
         normalized = name.casefold()
         old = profile_item(user_id)
-        try:
-            table.put_item(
-                Item={"pk": f"NAME#{normalized}", "sk": "CLAIM", "user_id": user_id},
-                ConditionExpression="attribute_not_exists(pk) OR user_id = :user",
-                ExpressionAttributeValues={":user": user_id}
-            )
-        except ClientError as exc:
-            if is_conditional_failure(exc):
-                raise ChatError("That name is taken.", 409)
-            raise
-        table.put_item(Item={
-            "pk": f"USER#{user_id}", "sk": "PROFILE", "entity": "profile",
-            "user_id": user_id, "display_name": name
-        })
+        transaction = [
+            {
+                "Put": {
+                    "TableName": table.name,
+                    "Item": {"pk": f"NAME#{normalized}", "sk": "CLAIM", "user_id": user_id},
+                    "ConditionExpression": "attribute_not_exists(pk) OR user_id = :user",
+                    "ExpressionAttributeValues": {":user": user_id}
+                }
+            },
+            {
+                "Put": {
+                    "TableName": table.name,
+                    "Item": {
+                        "pk": f"USER#{user_id}", "sk": "PROFILE", "entity": "profile",
+                        "user_id": user_id, "display_name": name
+                    }
+                }
+            }
+        ]
         if old and old.get("display_name", "").casefold() != normalized:
-            table.delete_item(Key={"pk": f"NAME#{old['display_name'].casefold()}", "sk": "CLAIM"})
+            transaction.append({
+                "Delete": {
+                    "TableName": table.name,
+                    "Key": {"pk": f"NAME#{old['display_name'].casefold()}", "sk": "CLAIM"},
+                    "ConditionExpression": "user_id = :user",
+                    "ExpressionAttributeValues": {":user": user_id}
+                }
+            })
+        try:
+            ddb.meta.client.transact_write_items(TransactItems=transaction)
+        except ClientError as exc:
+            code = exc.response.get("Error", {}).get("Code")
+            if code == "TransactionCanceledException":
+                claim = table.get_item(Key={"pk": f"NAME#{normalized}", "sk": "CLAIM"}).get("Item")
+                if claim and claim.get("user_id") != user_id:
+                    raise ChatError("That name is taken.", 409)
+                raise ChatError("That name could not be saved. Try again.", 409)
+            raise
         return response(200, {"profile": {"id": user_id, "display_name": name}})
     if path == "/api/rooms" and method == "GET":
         return response(200, {"rooms": list_rooms(user_id)})
