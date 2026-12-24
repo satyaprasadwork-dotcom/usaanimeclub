@@ -84,7 +84,7 @@ jobs:
             --template-body file://build/production-template.json \
             --capabilities CAPABILITY_IAM \
             --role-arn arn:aws:iam::436847501737:role/usaanimeclub-production-cloudformation-execution \
-            --client-request-token "github-$GITHUB_SHA" \
+            --client-request-token "github-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
             --region ap-south-1
           aws cloudformation wait stack-update-complete \
             --stack-name usaanimeclub-realtime-production \
