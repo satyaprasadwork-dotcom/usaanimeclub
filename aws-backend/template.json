@@ -241,55 +241,6 @@
         }
       }
     },
-    "HttpApi": {
-      "Type": "AWS::ApiGatewayV2::Api",
-      "Properties": {
-        "Name": "usaanimeclub-preview-chat-api",
-        "ProtocolType": "HTTP",
-        "CorsConfiguration": {
-          "AllowOrigins": ["*"],
-          "AllowMethods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-          "AllowHeaders": ["authorization", "content-type", "x-moderator-key"],
-          "MaxAge": 300
-        }
-      }
-    },
-    "HttpIntegration": {
-      "Type": "AWS::ApiGatewayV2::Integration",
-      "Properties": {
-        "ApiId": { "Ref": "HttpApi" },
-        "IntegrationType": "AWS_PROXY",
-        "IntegrationUri": { "Fn::GetAtt": ["ChatHandler", "Arn"] },
-        "PayloadFormatVersion": "2.0",
-        "TimeoutInMillis": 29000
-      }
-    },
-    "HttpRoute": {
-      "Type": "AWS::ApiGatewayV2::Route",
-      "Properties": {
-        "ApiId": { "Ref": "HttpApi" },
-        "RouteKey": "$default",
-        "Target": { "Fn::Join": ["", ["integrations/", { "Ref": "HttpIntegration" }]] }
-      }
-    },
-    "HttpStage": {
-      "Type": "AWS::ApiGatewayV2::Stage",
-      "Properties": {
-        "ApiId": { "Ref": "HttpApi" },
-        "StageName": "$default",
-        "AutoDeploy": true,
-        "DefaultRouteSettings": { "ThrottlingRateLimit": 100, "ThrottlingBurstLimit": 200 }
-      }
-    },
-    "HttpInvokePermission": {
-      "Type": "AWS::Lambda::Permission",
-      "Properties": {
-        "Action": "lambda:InvokeFunction",
-        "FunctionName": { "Ref": "ChatHandler" },
-        "Principal": "apigateway.amazonaws.com",
-        "SourceArn": { "Fn::Sub": "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*/*" }
-      }
-    },
     "RestApi": {
       "Type": "AWS::ApiGateway::RestApi",
       "Properties": {
@@ -410,10 +361,6 @@
     "RestApiName": {
       "Description": "Chat REST API name for monitoring",
       "Value": "usaanimeclub-preview-chat-rest"
-    },
-    "LegacyHttpApiId": {
-      "Description": "Legacy HTTP API identifier retained during endpoint migration",
-      "Value": { "Ref": "HttpApi" }
     },
     "ChatHandlerName": {
       "Description": "Chat Lambda name for monitoring",
