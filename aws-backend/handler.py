@@ -193,16 +193,19 @@ def list_rooms(user_id):
     )
 
 
+def membership_item(room_id, user_id, role="member"):
+    return {
+        "pk": f"ROOM#{room_id}", "sk": f"MEMBER#{user_id}",
+        "gsi1pk": f"USER#{user_id}", "gsi1sk": f"ROOM#{room_id}",
+        "entity": "membership", "room_id": room_id, "user_id": user_id,
+        "role": role, "joined_at": datetime.now(timezone.utc).isoformat()
+    }
+
+
 def create_membership(room_id, user_id, role="member"):
-    now = datetime.now(timezone.utc).isoformat()
     try:
         table.put_item(
-            Item={
-                "pk": f"ROOM#{room_id}", "sk": f"MEMBER#{user_id}",
-                "gsi1pk": f"USER#{user_id}", "gsi1sk": f"ROOM#{room_id}",
-                "entity": "membership", "room_id": room_id, "user_id": user_id,
-                "role": role, "joined_at": now
-            },
+            Item=membership_item(room_id, user_id, role),
             ConditionExpression="attribute_not_exists(pk)"
         )
     except ClientError as exc:
@@ -240,50 +243,132 @@ def create_room(user_id, data):
         "visibility": visibility, "created_by": user_id, "created_at": now,
         "is_main": False
     }
-    table.put_item(Item=room)
-    create_membership(room_id, user_id, "owner")
-    invite = create_invite(room_id, user_id) if visibility == "private" else None
-    return {"id": room_id, "slug": slug, "invite_code": invite}
+    invite_code = None
+    transaction = [
+        {
+            "Put": {
+                "TableName": table.name,
+                "Item": room,
+                "ConditionExpression": "attribute_not_exists(pk)"
+            }
+        },
+        {
+            "Put": {
+                "TableName": table.name,
+                "Item": membership_item(room_id, user_id, "owner"),
+                "ConditionExpression": "attribute_not_exists(pk)"
+            }
+        }
+    ]
+    if visibility == "private":
+        invite_code, invite = new_invite_item(room_id, user_id)
+        transaction.append({
+            "Put": {
+                "TableName": table.name,
+                "Item": invite,
+                "ConditionExpression": "attribute_not_exists(pk)"
+            }
+        })
+    try:
+        ddb.meta.client.transact_write_items(TransactItems=transaction)
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") == "TransactionCanceledException":
+            raise ChatError("Could not create that group. Try again.", 409)
+        raise
+    return {"id": room_id, "slug": slug, "invite_code": invite_code}
+
+
+def new_invite_item(room_id, user_id):
+    code = secrets.token_urlsafe(12).replace("-", "A").replace("_", "B")
+    now = int(time.time())
+    return code, {
+        "pk": f"INVITE#{code}", "sk": "META", "entity": "invite",
+        "room_id": room_id, "created_by": user_id, "uses": 0,
+        "max_uses": 50, "created_at": now, "expires_at": now + 7 * 24 * 3600
+    }
 
 
 def create_invite(room_id, user_id):
     require_member(room_id, user_id)
-    code = secrets.token_urlsafe(12).replace("-", "A").replace("_", "B")
-    now = int(time.time())
-    table.put_item(Item={
-        "pk": f"INVITE#{code}", "sk": "META", "entity": "invite",
-        "room_id": room_id, "created_by": user_id, "uses": 0,
-        "max_uses": 50, "created_at": now, "expires_at": now + 7 * 24 * 3600
-    })
+    code, invite = new_invite_item(room_id, user_id)
+    table.put_item(Item=invite, ConditionExpression="attribute_not_exists(pk)")
     return code
 
 
 def join_private(user_id, code):
     invite = table.get_item(Key={"pk": f"INVITE#{code}", "sk": "META"}).get("Item")
-    if not invite or invite.get("expires_at", 0) <= int(time.time()) or invite.get("uses", 0) >= invite.get("max_uses", 0):
+    now = int(time.time())
+    if not invite or invite.get("expires_at", 0) <= now or invite.get("uses", 0) >= invite.get("max_uses", 0):
         raise ChatError("That invite is expired or not valid.", 404)
     room_id = invite["room_id"]
-    room = room_item(room_id)
-    if not room:
+    if not room_item(room_id):
         raise ChatError("That group no longer exists.", 404)
-    if not member_item(room_id, user_id):
-        table.update_item(
-            Key={"pk": f"INVITE#{code}", "sk": "META"},
-            UpdateExpression="ADD uses :one",
-            ConditionExpression="uses < max_uses AND expires_at > :now",
-            ExpressionAttributeValues={":one": 1, ":now": int(time.time())}
-        )
-        create_membership(room_id, user_id)
+    if member_item(room_id, user_id):
+        return {"room_id": room_id}
+    try:
+        ddb.meta.client.transact_write_items(TransactItems=[
+            {
+                "Update": {
+                    "TableName": table.name,
+                    "Key": {"pk": f"INVITE#{code}", "sk": "META"},
+                    "UpdateExpression": "ADD #uses :one",
+                    "ConditionExpression": "#uses < #max AND expires_at > :now",
+                    "ExpressionAttributeNames": {"#uses": "uses", "#max": "max_uses"},
+                    "ExpressionAttributeValues": {":one": 1, ":now": now}
+                }
+            },
+            {
+                "Put": {
+                    "TableName": table.name,
+                    "Item": membership_item(room_id, user_id),
+                    "ConditionExpression": "attribute_not_exists(pk)"
+                }
+            }
+        ])
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") == "TransactionCanceledException":
+            if member_item(room_id, user_id):
+                return {"room_id": room_id}
+            raise ChatError("That invite is expired or not valid.", 404)
+        raise
     return {"room_id": room_id}
 
 
-def clean_message(item):
+def reaction_summary(item):
+    if isinstance(item.get("reactions"), dict):
+        return {emoji: int(count) for emoji, count in item["reactions"].items() if int(count) > 0}
     reactions = {}
-    for reaction in table.query(
-        KeyConditionExpression=Key("pk").eq(f"MESSAGE#{item['id']}") & Key("sk").begins_with("REACTION#")
-    ).get("Items", []):
-        emoji = reaction["emoji"]
-        reactions[emoji] = reactions.get(emoji, 0) + 1
+    query_args = {
+        "KeyConditionExpression": Key("pk").eq(f"MESSAGE#{item['id']}") & Key("sk").begins_with("REACTION#")
+    }
+    while True:
+        page = table.query(**query_args)
+        for reaction in page.get("Items", []):
+            emoji = reaction["emoji"]
+            reactions[emoji] = reactions.get(emoji, 0) + 1
+        start = page.get("LastEvaluatedKey")
+        if not start:
+            break
+        query_args["ExclusiveStartKey"] = start
+    try:
+        table.update_item(
+            Key={"pk": item["pk"], "sk": item["sk"]},
+            UpdateExpression="SET reactions = :reactions",
+            ConditionExpression="attribute_not_exists(reactions)",
+            ExpressionAttributeValues={":reactions": reactions}
+        )
+    except ClientError as exc:
+        if not is_conditional_failure(exc):
+            raise
+        current = message_item_by_id(item["id"])
+        if current and isinstance(current.get("reactions"), dict):
+            reactions = current["reactions"]
+    item["reactions"] = reactions
+    return {emoji: int(count) for emoji, count in reactions.items() if int(count) > 0}
+
+
+def clean_message(item):
+    reactions = reaction_summary(item)
     return {
         "id": item["id"], "room_id": item["room_id"], "user_id": item["user_id"],
         "display_name": item["display_name"], "body": item.get("body", ""),
@@ -378,6 +463,7 @@ def send_message(room_id, user_id, data):
         "user_id": user_id, "display_name": profile["display_name"],
         "body": body, "is_spoiler": bool(data.get("is_spoiler")),
         "media_path": media_path, "media_kind": media_kind,
+        "reactions": {},
         "created_at": created, "expires_at": now_seconds + MESSAGE_TTL
     }
     table.put_item(Item=item)
@@ -402,19 +488,72 @@ def send_message(room_id, user_id, data):
 
 
 def toggle_reaction(message_id, user_id, emoji):
-    if len(emoji) > 12:
+    if not emoji or len(emoji) > 12:
         raise ChatError("That reaction is not supported.")
     message = message_item_by_id(message_id)
     if not message:
         raise ChatError("That message has expired or was removed.", 404)
     require_member(message["room_id"], user_id)
-    key = {"pk": f"MESSAGE#{message_id}", "sk": f"REACTION#{user_id}#{emoji}"}
-    existing = table.get_item(Key=key).get("Item")
-    if existing:
-        table.delete_item(Key=key)
-    else:
-        table.put_item(Item={**key, "entity": "reaction", "emoji": emoji, "user_id": user_id})
+    reaction_key = {"pk": f"MESSAGE#{message_id}", "sk": f"REACTION#{user_id}#{emoji}"}
+    update_key = {"pk": message["pk"], "sk": message["sk"]}
+    reaction_exists = bool(table.get_item(Key=reaction_key).get("Item"))
+    for attempt in range(2):
+        try:
+            if reaction_exists:
+                ddb.meta.client.transact_write_items(TransactItems=[
+                    {
+                        "Delete": {
+                            "TableName": table.name,
+                            "Key": reaction_key,
+                            "ConditionExpression": "attribute_exists(pk)"
+                        }
+                    },
+                    {
+                        "Update": {
+                            "TableName": table.name,
+                            "Key": update_key,
+                            "UpdateExpression": "SET reactions.#reaction = if_not_exists(reactions.#reaction, :zero) - :one",
+                            "ConditionExpression": "attribute_exists(reactions.#reaction) AND reactions.#reaction >= :one",
+                            "ExpressionAttributeNames": {"#reaction": emoji},
+                            "ExpressionAttributeValues": {":zero": 0, ":one": 1}
+                        }
+                    }
+                ])
+            else:
+                ddb.meta.client.transact_write_items(TransactItems=[
+                    {
+                        "Put": {
+                            "TableName": table.name,
+                            "Item": {**reaction_key, "entity": "reaction", "emoji": emoji, "user_id": user_id},
+                            "ConditionExpression": "attribute_not_exists(pk)"
+                        }
+                    },
+                    {
+                        "Update": {
+                            "TableName": table.name,
+                            "Key": update_key,
+                            "UpdateExpression": "SET reactions.#reaction = if_not_exists(reactions.#reaction, :zero) + :one",
+                            "ConditionExpression": "attribute_exists(pk)",
+                            "ExpressionAttributeNames": {"#reaction": emoji},
+                            "ExpressionAttributeValues": {":zero": 0, ":one": 1}
+                        }
+                    }
+                ])
+            break
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") != "TransactionCanceledException":
+                raise
+            if attempt == 1:
+                raise ChatError("That reaction changed. Try again.", 409)
+            message = message_item_by_id(message_id)
+            if not message:
+                raise ChatError("That message has expired or was removed.", 404)
+            reaction_summary(message)
+            reaction_exists = bool(table.get_item(Key=reaction_key).get("Item"))
+            update_key = {"pk": message["pk"], "sk": message["sk"]}
     updated = message_item_by_id(message_id)
+    if not updated:
+        raise ChatError("That message has expired or was removed.", 404)
     message = clean_message(updated)
     try:
         publish_event(message["room_id"], {
@@ -427,10 +566,17 @@ def toggle_reaction(message_id, user_id, emoji):
 
 def online_count(room_id):
     now = int(time.time())
-    rows = table.query(
-        KeyConditionExpression=Key("pk").eq(f"PRESENCE#{room_id}")
-    ).get("Items", [])
-    return sum(1 for row in rows if row.get("expires_at", 0) > now)
+    count = 0
+    query_args = {
+        "KeyConditionExpression": Key("pk").eq(f"PRESENCE#{room_id}")
+    }
+    while True:
+        page = table.query(**query_args)
+        count += sum(1 for row in page.get("Items", []) if row.get("expires_at", 0) > now)
+        start = page.get("LastEvaluatedKey")
+        if not start:
+            return count
+        query_args["ExclusiveStartKey"] = start
 
 
 def handle_api(event):
