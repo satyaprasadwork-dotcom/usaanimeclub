@@ -4,12 +4,49 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#29223f" />
-    <meta name="description" content="Join anime fans in Global Chat or make a public or private group. Messages clear after 12 hours." />
-    <title>USA Anime Club — Anime chat</title>
+    <meta name="description" content="Join USA Anime Club for live anime chat, public and private group rooms, spoiler-safe conversations, and image or GIF sharing. Pick a display name—no account needed." />
+    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <link rel="canonical" href="https://usaanimeclub.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="USA Anime Club" />
+    <meta property="og:title" content="Anime Chat &amp; Group Chats | USA Anime Club" />
+    <meta property="og:description" content="Live anime chat, public and private fandom groups, spoiler-safe conversations, and image or GIF sharing." />
+    <meta property="og:url" content="https://usaanimeclub.com/" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Anime Chat &amp; Group Chats | USA Anime Club" />
+    <meta name="twitter:description" content="Live anime chat, public and private fandom groups, spoiler-safe conversations, and image or GIF sharing." />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>Anime Chat &amp; Group Chats | USA Anime Club</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://usaanimeclub.com/#website",
+            "name": "USA Anime Club",
+            "url": "https://usaanimeclub.com/",
+            "description": "A live anime community chat with public and private group rooms.",
+            "inLanguage": "en"
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://usaanimeclub.com/#faq",
+            "url": "https://usaanimeclub.com/",
+            "mainEntity": [
+              { "@type": "Question", "name": "Do I need an account to join USA Anime Club?", "acceptedAnswer": { "@type": "Answer", "text": "No. Choose a display name to join chat; you do not need to provide an email address." } },
+              { "@type": "Question", "name": "Can I join a private anime group?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Private groups are invite-only. Join with a valid invite link or code shared by a room member." } },
+              { "@type": "Question", "name": "What can I share in chat?", "acceptedAnswer": { "@type": "Answer", "text": "You can send text, emojis, reactions, spoiler-marked messages, and PNG, JPG, WebP, or GIF files up to 6 MB." } },
+              { "@type": "Question", "name": "How long are chat messages kept?", "acceptedAnswer": { "@type": "Answer", "text": "Chat messages and their attached media are available for 12 hours, then removed." } }
+            ]
+          }
+        ]
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css?v=20261224-ui1" />
+    <link rel="stylesheet" href="styles.css?v=20261224-seo1" />
   </head>
   <body>
     <div class="app-shell">
@@ -82,6 +119,26 @@
       </main>
     </div>
 
+    <section class="club-info" aria-labelledby="club-info-title">
+      <div class="club-info-grid">
+        <div class="club-info-intro">
+          <div class="side-label">ABOUT USA ANIME CLUB</div>
+          <h2 id="club-info-title">Anime chat, with room for your fandom.</h2>
+          <p>USA Anime Club is a live community chat for anime fans. Join Global Chat, browse public group rooms, or create a private room for your circle. Choose a display name and start talking without making an account.</p>
+          <a class="club-info-link" href="/guides/">Read the chat guides <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="club-info-answers">
+          <div class="side-label">QUICK ANSWERS</div>
+          <dl>
+            <div><dt>Do I need an account?</dt><dd>No. Choose a display name; an email address is not required.</dd></div>
+            <div><dt>How do private groups work?</dt><dd>They are invite-only. Join with a valid invite link or code from a room member.</dd></div>
+            <div><dt>What can I share?</dt><dd>Text, emojis, reactions, spoiler-marked messages, and PNG, JPG, WebP, or GIF files up to 6 MB.</dd></div>
+            <div><dt>How long does chat history stay?</dt><dd>Messages and attached media are available for 12 hours, then removed.</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
     <input class="hidden" id="attachInput" type="file" accept="image/png,image/jpeg,image/webp" />
     <input class="hidden" id="gifInput" type="file" accept="image/gif,.gif" />
 
@@ -94,8 +151,7 @@
     <div class="modal-backdrop hidden" id="inviteModal" role="dialog" aria-modal="true" aria-labelledby="inviteTitle"><div class="modal invite-modal"><button class="modal-close" data-close="inviteModal" aria-label="Close">×</button><div class="side-label">GROUP CHATS</div><h2 id="inviteTitle">Join a group</h2><p>Paste a public group link or ID, or a private invite link or code.</p><form id="inviteForm" class="invite-form"><label class="sr-only" for="inviteInput">Group link, ID, or invite code</label><input id="inviteInput" placeholder="Paste link, ID, or code" required /><button class="primary-button">Join group</button></form><div class="name-error" id="inviteError" role="alert"></div></div></div>
 
     <div class="toast" id="toast" role="status"></div><div class="mobile-scrim" id="mobileScrim"></div>
-    <script src="config.js?v=20261224-chatfix1"></script><script src="aws-chat-client.js"></script><script src="app.js"></script>
+    <script src="config.js?v=20261224-seo1"></script><script src="aws-chat-client.js"></script><script src="app.js"></script>
   </body>
 </html>
-
 
