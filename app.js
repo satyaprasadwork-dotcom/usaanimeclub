@@ -4,6 +4,12 @@
   const TWELVE_HOURS = 12 * 60 * 60 * 1000;
   let connectionStep = "idle";
   const palettes = ["#ffd6da", "#d6ebff", "#d9f5ea", "#ffe9c9", "#eadbff", "#d4f3f4"];
+  // New Unicode emoji take time to reach system fonts; omit these recent additions from the picker until devices render them reliably.
+  const unavailableEmojiCodePoints = new Set([
+    0x1FAE9, 0x1FAC6, 0x1FABE, 0x1FADC, 0x1FA89, 0x1FA8F, 0x1FADF,
+    0x1FAEA, 0x1FAEF, 0x1FAC8, 0x1FACD, 0x1F6D8, 0x1FA8A, 0x1FA8E,
+    0x1F6D9, 0x1FA8B, 0x1FA8C, 0x1FA8D, 0x1FACC, 0x1FADD, 0x1FAEB, 0x1FAF9, 0x1FAFA
+  ]);
 
   const state = {
     rooms: [],
@@ -54,6 +60,8 @@
   function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]); }
   function formatTime(value) { return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(value)); }
   function currentRoom() { return state.rooms.find(room => String(room.id) === String(state.activeRoomId)) || null; }
+
+  document.body.appendChild(els.emojiPicker);
 
   function syncRoomUrl(room) {
     const url = new URL(window.location.href);
@@ -931,8 +939,15 @@
     els.emojiCategories.innerHTML = names.map(name => `<button type="button" class="emoji-category ${state.emojiCategory === name ? "is-active" : ""}" data-emoji-category="${escapeHtml(name)}" aria-pressed="${state.emojiCategory === name}">${escapeHtml(name === "Recent" ? "Recent" : name === "All" ? "All" : short[name] || name)}</button>`).join("");
   }
 
+  function isEmojiAvailableInPalette(emoji) {
+    if (emoji === "🇨🇶") return false;
+    const codePoints = Array.from(emoji, character => character.codePointAt(0));
+    if (codePoints.includes(0x200D) && codePoints.includes(0x1FA70)) return false;
+    return !codePoints.some(codePoint => unavailableEmojiCodePoints.has(codePoint));
+  }
+
   function renderEmojiResults(reset = true) {
-    const data = window.USAA_EMOJI_DATA || [];
+    const data = (window.USAA_EMOJI_DATA || []).filter(item => isEmojiAvailableInPalette(item[0]));
     if (reset) state.emojiShown = 0;
     const query = (els.emojiSearch.value || "").trim().toLowerCase();
     let source = state.emojiCategory === "Recent"
