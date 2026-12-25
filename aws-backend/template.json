@@ -502,7 +502,7 @@
           "Ref": "RestApi"
         },
         "DeploymentId": {
-          "Ref": "RestDeploymentWithCors"
+          "Ref": "RestDeploymentWithExplicitSiteCors"
         },
         "StageName": "prod",
         "MethodSettings": [
@@ -707,7 +707,7 @@
         }
       }
     },
-    "RestDeploymentWithCors": {
+    "RestDeploymentWithExplicitSiteCors": {
       "Type": "AWS::ApiGateway::Deployment",
       "DependsOn": [
         "RestProxyMethod",
