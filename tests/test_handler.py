@@ -9,7 +9,7 @@ os.environ.setdefault("CHAT_TABLE", "usaanimeclub-test-chat")
 os.environ.setdefault("MEDIA_BUCKET", "usaanimeclub-test-media")
 os.environ.setdefault("SESSION_SECRET_ARN", "test-session-secret")
 os.environ.setdefault("MODERATOR_SECRET_ARN", "test-moderator-secret")
-os.environ.setdefault("EVENTS_API_ID", "test-events-api")
+os.environ.setdefault("EVENTS_API_HTTP_HOST", "test-events-api.appsync-api.ap-south-1.amazonaws.com")
 os.environ.setdefault("AWS_EC2_METADATA_DISABLED", "true")
 os.environ.setdefault("AWS_ACCESS_KEY_ID", "local-test-key")
 os.environ.setdefault("AWS_SECRET_ACCESS_KEY", "local-test-secret")
@@ -29,6 +29,24 @@ class ChatHandlerTests(unittest.TestCase):
 
         self.assertEqual(result["statusCode"], 400)
         self.assertIn("could not be read", json.loads(result["body"])["error"])
+
+    def test_publish_event_uses_generated_appsync_http_hostname(self):
+        urlopen = Mock()
+        urlopen.return_value.__enter__.return_value.status = 200
+        with patch.dict(os.environ, {
+            "EVENTS_API_HTTP_HOST": "generated.appsync-api.ap-south-1.amazonaws.com",
+            "AWS_REGION": "ap-south-1"
+        }), patch("urllib.request.urlopen", urlopen), \
+             patch.object(handler, "SigV4Auth"), \
+             patch.object(handler.boto3, "Session") as session:
+            session.return_value.get_credentials.return_value.get_frozen_credentials.return_value = Mock()
+            handler.publish_event("global", {"id": "message-1"})
+
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, "https://generated.appsync-api.ap-south-1.amazonaws.com/event")
+        body = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(body["channel"], "/chat/global")
+        self.assertEqual(json.loads(body["events"][0]), {"id": "message-1"})
 
     def test_non_object_json_returns_400(self):
         result = handler.lambda_handler({

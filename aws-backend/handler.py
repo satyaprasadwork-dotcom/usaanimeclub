@@ -440,7 +440,7 @@ def list_messages(room_id, user_id, before=None, limit=50):
 
 
 def publish_event(room_id, message):
-    endpoint = f"https://{os.environ['EVENTS_API_ID']}.appsync-api.{os.environ['AWS_REGION']}.amazonaws.com/event"
+    endpoint = f"https://{os.environ['EVENTS_API_HTTP_HOST']}/event"
     body = json.dumps({"channel": f"/chat/{room_id}", "events": [json.dumps(message, separators=(",", ":"))]})
     req = AWSRequest(method="POST", url=endpoint, data=body, headers={"content-type": "application/json"})
     credentials = boto3.Session().get_credentials().get_frozen_credentials()

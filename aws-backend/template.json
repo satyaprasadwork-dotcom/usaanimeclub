@@ -389,10 +389,10 @@
             "MODERATOR_SECRET_ARN": {
               "Ref": "ModeratorSecret"
             },
-            "EVENTS_API_ID": {
+            "EVENTS_API_HTTP_HOST": {
               "Fn::GetAtt": [
                 "EventsApi",
-                "ApiId"
+                "Dns.Http"
               ]
             }
           }

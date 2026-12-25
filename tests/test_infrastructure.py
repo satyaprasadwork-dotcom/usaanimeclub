@@ -11,6 +11,11 @@ class RestApiCorsTemplateTests(unittest.TestCase):
         cls.template = json.loads((ROOT / "aws-backend" / "template.json").read_text(encoding="utf-8"))
         cls.resources = cls.template["Resources"]
 
+    def test_chat_lambda_uses_generated_appsync_http_endpoint(self):
+        variables = self.resources["ChatHandler"]["Properties"]["Environment"]["Variables"]
+        self.assertEqual(variables["EVENTS_API_HTTP_HOST"], {"Fn::GetAtt": ["EventsApi", "Dns.Http"]})
+        self.assertNotIn("EVENTS_API_ID", variables)
+
     def test_options_uses_mock_integration_with_cors_headers(self):
         method = self.resources["RestOptionsMethod"]["Properties"]
         self.assertEqual(method["HttpMethod"], "OPTIONS")
