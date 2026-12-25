@@ -167,14 +167,15 @@ class ChatHandlerTests(unittest.TestCase):
 
         self.assertEqual(error.exception.status, 401)
 
-    @patch.object(handler, "query_user_memberships", return_value=[])
-    @patch.object(handler, "app_user", return_value="guest-1")
-    def test_rest_api_event_removes_stage_prefix(self, _user, _memberships):
-        result = handler.handle_api({
-            "path": "/prod/api/rooms/members",
-            "httpMethod": "GET",
-            "requestContext": {"stage": "prod"}
-        })
+    def test_rest_api_event_removes_stage_prefix(self):
+        with patch.object(handler, "ensure_global_room"), \
+                patch.object(handler, "query_user_memberships", return_value=[]), \
+                patch.object(handler, "app_user", return_value="guest-1"):
+            result = handler.handle_api({
+                "path": "/prod/api/rooms/members",
+                "httpMethod": "GET",
+                "requestContext": {"stage": "prod"}
+            })
 
         self.assertEqual(result["statusCode"], 200)
         self.assertEqual(json.loads(result["body"]), {"memberships": []})
