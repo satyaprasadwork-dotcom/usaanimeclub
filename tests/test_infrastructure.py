@@ -24,9 +24,9 @@ class RestApiCorsTemplateTests(unittest.TestCase):
         self.assertEqual(response["StatusCode"], "204")
 
     def test_stage_uses_deployment_that_includes_options_method(self):
-        deployment = self.resources["RestDeploymentWithCors"]
+        deployment = self.resources["RestDeploymentWithExplicitSiteCors"]
         self.assertIn("RestOptionsMethod", deployment["DependsOn"])
-        self.assertEqual(self.resources["RestStage"]["Properties"]["DeploymentId"], {"Ref": "RestDeploymentWithCors"})
+        self.assertEqual(self.resources["RestStage"]["Properties"]["DeploymentId"], {"Ref": "RestDeploymentWithExplicitSiteCors"})
 
 
 if __name__ == "__main__":
