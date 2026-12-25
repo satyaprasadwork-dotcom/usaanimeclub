@@ -128,12 +128,13 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .from-me .message-main { display: grid; justify-items: end; }
 .from-me .message-head { justify-content: flex-end; }
 .from-me .message-bubble { border-color: #ded4fa; border-radius: 15px 4px 15px 15px; background: var(--lilac); }
-.from-me .message-actions { right: auto; left: 0; }
+.from-me .message-content-row { flex-direction: row-reverse; }
 .message-media { width: min(100%, 360px); max-width: min(100%, 360px); margin: 0; padding: 4px; }
 .message-media img { display: block; width: 100%; max-height: 360px; border-radius: 11px; object-fit: contain; background: #eee9df; }
 .message-media.is-gif { width: min(100%, 280px); }
 .message-media.is-gif img { max-height: 280px; }
-.message-actions { display: flex; position: absolute; top: 20px; right: 0; gap: 3px; opacity: 0; transform: translateY(3px); transition: opacity .15s ease,transform .15s ease; }
+.message-content-row { display: flex; align-items: flex-start; gap: 8px; width: fit-content; max-width: 100%; }
+.message-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 3px; opacity: 0; transform: translateY(3px); transition: opacity .15s ease,transform .15s ease; }
 .chat-message:hover .message-actions, .chat-message:focus-within .message-actions { opacity: 1; transform: translateY(0); }
 .message-action { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid #e4dfd3; border-radius: 10px; color: #625c6d; background: var(--paper); font-size: 14px; }
 .message-action:hover { color: var(--violet-deep); background: var(--lilac); }
