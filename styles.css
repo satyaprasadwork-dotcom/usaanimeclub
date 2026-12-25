@@ -104,7 +104,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .outline-button:hover, .secondary-button:hover { border-color: #afa5bd; background: #f6f1e8; transform: translateY(-1px); }
 .primary-button { border-color: var(--violet); color: #fff; background: var(--violet); box-shadow: 0 5px 12px rgba(84,55,191,.16); }
 .primary-button:hover { border-color: var(--violet-deep); background: var(--violet-deep); box-shadow: 0 7px 16px rgba(84,55,191,.22); transform: translateY(-2px); }
-.chat-messages { flex: 1; min-height: 0; padding: 20px 22px 24px; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #c8c0ae transparent; scrollbar-width: thin; scroll-behavior: smooth; }
+.chat-messages { flex: 1; min-height: 0; padding: 20px 22px 24px; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #c8c0ae transparent; scrollbar-width: thin; scroll-behavior: auto; }
 .day-divider { display: flex; align-items: center; gap: 12px; margin: 2px 0 18px; color: #9a94a1; font-size: 9px; font-weight: 800; letter-spacing: .12em; }
 .day-divider:before, .day-divider:after { flex: 1; height: 1px; background: #eee9df; content: ""; }
 .chat-message { display: flex; position: relative; align-items: flex-start; gap: 11px; margin: 0 0 17px; animation: message-in .32s ease both; }
