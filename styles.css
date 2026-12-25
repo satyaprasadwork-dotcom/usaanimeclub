@@ -1295,3 +1295,33 @@ body::before {
 @media (max-width: 620px) {
   .guide-more-grid { grid-template-columns: 1fr; }
 }
+
+
+/* Touch-sized screens keep every message action close to its message. */
+@media (max-width: 720px) {
+  html, body { min-width: 0; }
+  .message-content-row,
+  .from-me .message-content-row {
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .from-me .message-content-row { align-items: flex-end; }
+  .message-actions {
+    flex-wrap: wrap;
+    opacity: 1;
+    transform: none;
+  }
+  .message-action { width: 29px; height: 29px; }
+}
+@media (max-width: 380px) {
+  .chat-message { gap: 8px; }
+  .message-avatar { flex-basis: 32px; width: 32px; height: 32px; }
+  .message-main { max-width: calc(100% - 40px); }
+  .message-actions { gap: 3px; }
+  .message-action { width: 27px; height: 27px; }
+  .footer-atlas-inner,
+  .footer-atlas-main > * { min-width: 0; }
+  .footer-atlas-link-group a { overflow-wrap: anywhere; }
+}
