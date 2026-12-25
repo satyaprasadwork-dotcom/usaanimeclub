@@ -68,9 +68,15 @@ for (const file of [
   "guides/anime-watch-order/index.html",
   "guides/anime-discussion-questions/index.html",
   "guides/emoji-chat-reactions/index.html",
+  "guides/anime-chat-privacy/index.html",
+  "guides/plan-anime-club-discussion/index.html",
+  "guides/keep-anime-group-chat-active/index.html",
   "privacy/index.html",
   "terms/index.html",
   "community-guidelines/index.html",
+  "about/index.html",
+  "contact/index.html",
+  "disclaimer/index.html",
   "moderation/index.html"
 ]) {
   const destination = resolve(outputDirectory, file);
