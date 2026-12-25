@@ -651,7 +651,8 @@
               "ResponseParameters": {
                 "method.response.header.Access-Control-Allow-Headers": "'authorization,content-type,x-moderator-key'",
                 "method.response.header.Access-Control-Allow-Methods": "'GET,POST,PUT,DELETE,OPTIONS'",
-                "method.response.header.Access-Control-Allow-Origin": "'*'",
+                "method.response.header.Access-Control-Allow-Origin": "'https://usaanimeclub.com'",
+                "method.response.header.Access-Control-Allow-Credentials": "'true'",
                 "method.response.header.Access-Control-Max-Age": "'600'"
               },
               "ResponseTemplates": {
@@ -667,6 +668,7 @@
               "method.response.header.Access-Control-Allow-Headers": true,
               "method.response.header.Access-Control-Allow-Methods": true,
               "method.response.header.Access-Control-Allow-Origin": true,
+              "method.response.header.Access-Control-Allow-Credentials": true,
               "method.response.header.Access-Control-Max-Age": true
             }
           }
@@ -683,7 +685,8 @@
         "ResponseParameters": {
           "gatewayresponse.header.Access-Control-Allow-Headers": "'authorization,content-type,x-moderator-key'",
           "gatewayresponse.header.Access-Control-Allow-Methods": "'GET,POST,PUT,DELETE,OPTIONS'",
-          "gatewayresponse.header.Access-Control-Allow-Origin": "'*'",
+          "gatewayresponse.header.Access-Control-Allow-Origin": "'https://usaanimeclub.com'",
+          "gatewayresponse.header.Access-Control-Allow-Credentials": "'true'",
           "gatewayresponse.header.Access-Control-Max-Age": "'600'"
         }
       }
@@ -698,7 +701,8 @@
         "ResponseParameters": {
           "gatewayresponse.header.Access-Control-Allow-Headers": "'authorization,content-type,x-moderator-key'",
           "gatewayresponse.header.Access-Control-Allow-Methods": "'GET,POST,PUT,DELETE,OPTIONS'",
-          "gatewayresponse.header.Access-Control-Allow-Origin": "'*'",
+          "gatewayresponse.header.Access-Control-Allow-Origin": "'https://usaanimeclub.com'",
+          "gatewayresponse.header.Access-Control-Allow-Credentials": "'true'",
           "gatewayresponse.header.Access-Control-Max-Age": "'600'"
         }
       }
