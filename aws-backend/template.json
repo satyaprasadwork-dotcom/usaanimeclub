@@ -719,7 +719,7 @@
         "RestApiId": {
           "Ref": "RestApi"
         },
-        "Description": "USA Anime Club REST deployment with CORS preflight"
+        "Description": "USA Anime Club REST deployment with explicit site CORS"
       }
     }
   },
