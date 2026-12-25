@@ -25,9 +25,14 @@ table = ddb.Table(os.environ["CHAT_TABLE"])
 s3 = boto3.client("s3")
 session_secret = None
 moderator_secret = None
-MESSAGE_TTL = 12 * 60 * 60
+GLOBAL_MESSAGE_TTL = 12 * 60 * 60
+GROUP_MESSAGE_TTL = 24 * 60 * 60
 REPORT_TTL = 30 * 24 * 60 * 60
 PRESENCE_TTL = 90
+
+
+def message_ttl_for_room(room_id):
+    return GLOBAL_MESSAGE_TTL if str(room_id) == "global" else GROUP_MESSAGE_TTL
 ALLOWED_MEDIA = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 NAME_PARTS = [
     "Aki", "Akira", "Anzu", "Chibi", "Hana", "Hikari", "Hoshi", "Kaiju",
@@ -444,7 +449,7 @@ def list_messages(room_id, user_id, before=None, limit=50):
     except (TypeError, ValueError):
         raise ChatError("Message limit must be a number.", 400)
     page_limit = min(max(requested_limit, 1), 50)
-    cutoff = datetime.fromtimestamp(time.time() - MESSAGE_TTL, timezone.utc).isoformat()
+    cutoff = datetime.fromtimestamp(time.time() - message_ttl_for_room(room_id), timezone.utc).isoformat()
     low, high = f"MSG#{cutoff}", "MSG#~"
     if before:
         high = f"MSG#{before}#"
@@ -494,6 +499,7 @@ def send_message(room_id, user_id, data):
     if media_path and not str(media_path).startswith(f"{room_id}/{user_id}/"):
         raise ChatError("That attachment does not belong to your account.", 403)
     now_seconds = int(time.time())
+    message_expires_at = now_seconds + message_ttl_for_room(room_id)
     if media_path:
         media = table.get_item(Key={"pk": f"MEDIA#{media_path}", "sk": "META"}).get("Item")
         if (
@@ -519,13 +525,13 @@ def send_message(room_id, user_id, data):
     item = {
         "pk": f"ROOM#{room_id}", "sk": f"MSG#{created}#{message_id}",
         "gsi2pk": f"MESSAGE#{message_id}", "gsi2sk": f"ROOM#{room_id}",
-        "gsi3pk": "EXPIRY", "gsi3sk": f"{now_seconds + MESSAGE_TTL:010d}#ROOM#{room_id}#MSG#{created}#{message_id}",
+        "gsi3pk": "EXPIRY", "gsi3sk": f"{message_expires_at:010d}#ROOM#{room_id}#MSG#{created}#{message_id}",
         "entity": "message", "id": message_id, "room_id": room_id,
         "user_id": user_id, "display_name": profile["display_name"],
         "body": body, "is_spoiler": bool(data.get("is_spoiler")),
         "media_path": media_path, "media_kind": media_kind,
         "reactions": {}, "reply_to": reply_to,
-        "created_at": created, "expires_at": now_seconds + MESSAGE_TTL
+        "created_at": created, "expires_at": message_expires_at
     }
     table.put_item(Item=item)
     if media_path:
@@ -534,8 +540,8 @@ def send_message(room_id, user_id, data):
             UpdateExpression="SET expires_at = :expires, gsi3sk = :expiry_key, message_id = :id, #entity = :entity",
             ExpressionAttributeNames={"#entity": "entity"},
             ExpressionAttributeValues={
-                ":expires": now_seconds + MESSAGE_TTL,
-                ":expiry_key": f"{now_seconds + MESSAGE_TTL:010d}#MEDIA#{media_path}#META",
+                ":expires": message_expires_at,
+                ":expiry_key": f"{message_expires_at:010d}#MEDIA#{media_path}#META",
                 ":id": message_id,
                 ":entity": "media"
             }
@@ -1053,7 +1059,8 @@ def handle_api(event):
             raise ChatError("That attachment size is invalid.", 400)
         if size > 6 * 1024 * 1024:
             raise ChatError("Images and GIFs must be 6 MB or smaller.", 413)
-        require_member(str(body["room_id"]), user_id)
+        room_id = str(body["room_id"])
+        require_member(room_id, user_id)
         upload = s3.generate_presigned_post(
             Bucket=os.environ["MEDIA_BUCKET"],
             Key=path_key,
@@ -1064,10 +1071,10 @@ def handle_api(event):
             ],
             ExpiresIn=120
         )
-        expires_at = int(time.time()) + MESSAGE_TTL
+        expires_at = int(time.time()) + message_ttl_for_room(room_id)
         table.put_item(Item={
             "pk": f"MEDIA#{path_key}", "sk": "META", "entity": "media",
-            "path": path_key, "user_id": user_id, "room_id": body["room_id"],
+            "path": path_key, "user_id": user_id, "room_id": room_id,
             "gsi3pk": "EXPIRY", "gsi3sk": f"{expires_at:010d}#MEDIA#{path_key}#META",
             "expires_at": expires_at
         })

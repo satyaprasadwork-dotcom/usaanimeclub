@@ -1,13 +1,13 @@
 # USA Anime Club
 
-USA Anime Club is an anime-first live chat with Global Chat and user-created public or private Group Chats. It supports guest names, message history for 12 hours, image and GIF attachments, emoji reactions, spoiler marking, reporting, and shareable room links or IDs.
+USA Anime Club is an anime-first live chat with Global Chat and user-created public or private Group Chats. It supports guest names, message history for 12 hours in Global Chat and 24 hours in public or private groups, image and GIF attachments, emoji reactions, spoiler marking, reporting, and shareable room links or IDs.
 
 ## Stack
 
 - Static HTML, CSS, and vanilla JavaScript deployed to Hostinger from the GitHub `main` branch. AWS Amplify Gen 3 remains available for preview and alternate deployments.
 - API Gateway HTTP API and AWS Lambda handle guest sessions, room membership, messages, reactions, invites, moderation, and media access. The stage has a 100 requests/second rate limit and 200 request burst limit.
 - AWS AppSync Events delivers new messages and reaction updates over WebSockets.
-- DynamoDB stores users, rooms, membership, messages, presence, and reports. Message and media metadata expires after 12 hours; reports expire after 30 days. A scheduled sweep queries the expiry index every minute, with DynamoDB TTL as backup.
+- DynamoDB stores users, rooms, membership, messages, presence, and reports. Message and media metadata expires after 12 hours in Global Chat and 24 hours in public or private groups; reports expire after 30 days. A scheduled sweep queries the expiry index every minute, with DynamoDB TTL as backup.
 - Private S3 stores images and GIFs. Short-lived upload policies enforce the 6 MB limit at S3, and download links are issued after room membership and media-expiry checks.
 
 Guest sessions use signed random IDs, so people can pick a display name without an email or password. Names are unique. Private channel subscriptions are checked against room membership on the server.
@@ -74,7 +74,7 @@ AWS WAF is attached to the regional API Gateway REST API. A rate-based rule bloc
 - Members can create public or private groups, browse and join public groups, and share public room IDs or private invite links.
 - Private invites expire after seven days and allow up to 50 uses.
 - Messages support text, emojis, image and GIF uploads, reactions, spoiler marking, and community reports.
-- Message reads hide content older than 12 hours. The scheduled sweep deletes expired message and media records, and DynamoDB TTL provides a second cleanup path.
+- Message reads hide content older than the room’s retention window: 12 hours in Global Chat and 24 hours in public or private groups. The scheduled sweep deletes expired message and media records, and DynamoDB TTL provides a second cleanup path.
 - Images and GIFs are limited to PNG, JPEG, WebP, or GIF and 6 MB per file.
 - Live room presence uses short-lived heartbeats; stale presence records stop counting after 90 seconds.
 

@@ -1,7 +1,8 @@
 (() => {
   "use strict";
 
-  const TWELVE_HOURS = 12 * 60 * 60 * 1000;
+  const GLOBAL_HISTORY_MS = 12 * 60 * 60 * 1000;
+  const GROUP_HISTORY_MS = 24 * 60 * 60 * 1000;
   let connectionStep = "idle";
   const palettes = ["#ffd6da", "#d6ebff", "#d9f5ea", "#ffe9c9", "#eadbff", "#d4f3f4"];
   // New Unicode emoji take time to reach system fonts; omit these recent additions from the picker until devices render them reliably.
@@ -55,7 +56,7 @@
   const $ = selector => document.querySelector(selector);
   const els = {
     roomList: $("#roomList"), messages: $("#messages"), roomTitle: $("#roomTitle"), roomDescription: $("#roomDescription"), roomEmoji: $("#roomEmoji"),
-    roomEyebrow: $("#roomEyebrow"), crumbRoom: $("#crumbRoom"), roomPrivacy: $("#roomPrivacy"), heroOnline: $("#heroOnline"), topOnline: $("#topOnline"),
+    roomEyebrow: $("#roomEyebrow"), crumbRoom: $("#crumbRoom"), roomPrivacy: $("#roomPrivacy"), heroOnline: $("#heroOnline"), topOnline: $("#topOnline"), expireNote: $("#expireNote"),
     suggestedRooms: $("#suggestedRooms"), roomGrid: $("#roomGrid"), chatView: $("#chatView"), directoryView: $("#directoryView"), messageInput: $("#messageInput"), charCount: $("#charCount"),
     nameModal: $("#nameModal"), nameSuggestions: $("#nameSuggestions"), nameInput: $("#nameInput"), nameError: $("#nameError"), toast: $("#toast"),
     createModal: $("#createModal"), inviteModal: $("#inviteModal"), sidebar: $("#sidebar"), mobileScrim: $("#mobileScrim"),
@@ -66,6 +67,13 @@
   function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]); }
   function formatTime(value) { return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(value)); }
   function currentRoom() { return state.rooms.find(room => String(room.id) === String(state.activeRoomId)) || null; }
+  function isGlobalRoom(room) { return !room || room.isMain || room.slug === "global" || String(room.id) === "global"; }
+  function messageRetentionHours(room = currentRoom()) { return isGlobalRoom(room) ? 12 : 24; }
+  function messageRetentionMs(roomId = state.activeRoomId) {
+    const room = state.rooms.find(item => String(item.id) === String(roomId)) || null;
+    return isGlobalRoom(room) ? GLOBAL_HISTORY_MS : GROUP_HISTORY_MS;
+  }
+  function messageHistoryHeading(room = currentRoom()) { return `THE LAST ${messageRetentionHours(room)} HOURS`; }
 
   document.body.appendChild(els.emojiPicker);
 
@@ -94,7 +102,7 @@
     const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     if (next !== current) window.history.replaceState(window.history.state, "", next);
   }
-  function activeMessages() { return (state.messages[state.activeRoomId] || []).filter(message => Date.now() - new Date(message.created_at).getTime() < TWELVE_HOURS); }
+  function activeMessages() { return (state.messages[state.activeRoomId] || []).filter(message => Date.now() - new Date(message.created_at).getTime() < messageRetentionMs(message.room_id || state.activeRoomId)); }
   function openModal(modal, focusSelector) {
     if (!modal) return;
     if (modal.classList.contains("hidden")) modalReturnFocus.set(modal, document.activeElement);
@@ -209,6 +217,7 @@
       els.crumbRoom.textContent = "Global Chat";
       els.heroOnline.textContent = "0";
       els.topOnline.textContent = "0";
+      if (els.expireNote) els.expireNote.textContent = "Messages disappear after 12 hours";
       renderRoomList();
       renderSuggestedRooms();
       return;
@@ -223,6 +232,7 @@
     els.heroOnline.textContent = online;
     els.topOnline.textContent = online;
     els.roomPrivacy.textContent = room.visibility === "private" ? "Private" : "Public";
+    if (els.expireNote) els.expireNote.textContent = `Messages disappear after ${messageRetentionHours(room)} hours`;
     renderRoomList();
     renderSuggestedRooms();
   }
@@ -276,10 +286,10 @@
     const nearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 80;
     const wasEmpty = Boolean(container.querySelector(".empty-chat, .service-state"));
     if (wasEmpty) {
-      container.innerHTML = `<div class="day-divider"><span>THE LAST 12 HOURS</span></div>${renderMessage(message)}`;
+      container.innerHTML = `<div class="day-divider"><span>${messageHistoryHeading()}</span></div>${renderMessage(message)}`;
     } else {
       if (!container.querySelector(".day-divider")) {
-        container.insertAdjacentHTML("afterbegin", '<div class="day-divider"><span>THE LAST 12 HOURS</span></div>');
+        container.insertAdjacentHTML("afterbegin", '<div class="day-divider"><span>${messageHistoryHeading()}</span></div>');
       }
       container.insertAdjacentHTML("beforeend", renderMessage(message));
     }
@@ -292,7 +302,7 @@
   function renderRoomInfo() {
     const room = currentRoom();
     const groupId = room.id === "global" || room.isMain ? "" : `<button class="copy-room-id" type="button" data-copy-room-id="${escapeHtml(room.id)}">Copy group ID <span>↗</span></button>`;
-    return `<div class="room-info-panel"><span class="room-info-emoji">${escapeHtml(room.emoji || "#")}</span><h2>${escapeHtml(room.name)}</h2><p>${escapeHtml(room.description || "A welcoming space for fans.")}</p><div class="room-info-tags"><span>${escapeHtml(room.topic || "Anime")}</span><span>${room.visibility === "private" ? "Invite only" : "Open to everyone"}</span></div>${groupId}<div class="room-info-retention"><strong>Messages disappear after 12 hours.</strong></div></div>`;
+    return `<div class="room-info-panel"><span class="room-info-emoji">${escapeHtml(room.emoji || "#")}</span><h2>${escapeHtml(room.name)}</h2><p>${escapeHtml(room.description || "A welcoming space for fans.")}</p><div class="room-info-tags"><span>${escapeHtml(room.topic || "Anime")}</span><span>${room.visibility === "private" ? "Invite only" : "Open to everyone"}</span></div>${groupId}<div class="room-info-retention"><strong>Messages and attachments disappear after ${messageRetentionHours(room)} hours.</strong></div></div>`;
   }
 
   function renderMessages(scrollToBottom = true) {
@@ -308,7 +318,7 @@
     if (!rows.length) {
       els.messages.innerHTML = `<div class="empty-chat"><div>✧</div><h3>It’s a little quiet in here.</h3><p>Be the first to say hi and make the room feel like home.</p></div>`;
     } else {
-      els.messages.innerHTML = `<div class="day-divider"><span>THE LAST 12 HOURS</span></div>${rows.map(renderMessage).join("")}`;
+      els.messages.innerHTML = `<div class="day-divider"><span>${messageHistoryHeading()}</span></div>${rows.map(renderMessage).join("")}`;
       hydrateMediaImages();
     }
     if (scrollToBottom) requestAnimationFrame(() => { els.messages.scrollTop = els.messages.scrollHeight; });
@@ -546,7 +556,7 @@
 
   async function loadLiveMessages(roomId) {
     if (!state.chat) return;
-    const cutoff = new Date(Date.now() - TWELVE_HOURS).toISOString();
+    const cutoff = new Date(Date.now() - messageRetentionMs(roomId)).toISOString();
     const { data, error } = await state.chat.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,reply_to,created_at").eq("room_id", roomId).gte("created_at", cutoff).order("created_at", { ascending: false }).limit(50);
     if (error) {
       console.error(error);
@@ -568,7 +578,7 @@
     state.loadingOlder = true;
     const beforeHeight = els.messages.scrollHeight;
     const beforeTop = els.messages.scrollTop;
-    const cutoff = new Date(Date.now() - TWELVE_HOURS).toISOString();
+    const cutoff = new Date(Date.now() - messageRetentionMs(roomId)).toISOString();
     const oldest = rows[0];
     const { data, error } = await state.chat.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,reply_to,created_at").eq("room_id", roomId).gte("created_at", cutoff).lt("created_at", oldest.created_at).order("created_at", { ascending: false }).limit(50);
     if (error) {
@@ -592,7 +602,7 @@
     if (!state.chat || state.livePollInFlight || String(roomId) !== String(state.activeRoomId)) return;
     state.livePollInFlight = true;
     try {
-      const cutoff = new Date(Date.now() - TWELVE_HOURS).toISOString();
+      const cutoff = new Date(Date.now() - messageRetentionMs(roomId)).toISOString();
       const { data, error } = await state.chat.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,reply_to,created_at").eq("room_id", roomId).gte("created_at", cutoff).order("created_at", { ascending: false }).limit(50);
       if (error?.status === 401) {
         state.chat?.auth.clearSession();
@@ -639,7 +649,7 @@
         return;
       }
       const row = payload?.new;
-      if (!row || Date.now() - new Date(row.created_at).getTime() >= TWELVE_HOURS) return;
+      if (!row || Date.now() - new Date(row.created_at).getTime() >= messageRetentionMs(roomId)) return;
       upsertLiveMessage(row);
     });
     const presence = state.chat.channel(`presence:room:${roomId}`, { config: { private: true, presence: { key: state.user.id } } });
@@ -738,8 +748,8 @@
   }
 
   function cleanupExpiredMediaUrls() {
-    const activePaths = new Set(Object.values(state.messages).flatMap(rows => rows
-      .filter(row => Date.now() - new Date(row.created_at).getTime() < TWELVE_HOURS)
+    const activePaths = new Set(Object.entries(state.messages).flatMap(([roomId, rows]) => rows
+      .filter(row => Date.now() - new Date(row.created_at).getTime() < messageRetentionMs(roomId))
       .map(row => row.media_path).filter(Boolean)));
     for (const [path, url] of state.mediaUrls) {
       if (!activePaths.has(path)) { URL.revokeObjectURL(url); state.mediaUrls.delete(path); }
@@ -1319,7 +1329,7 @@
       openModal(els.nameModal, "#nameInput");
     }
     setInterval(() => {
-      for (const [roomId, rows] of Object.entries(state.messages)) state.messages[roomId] = rows.filter(row => Date.now() - new Date(row.created_at).getTime() < TWELVE_HOURS);
+      for (const [roomId, rows] of Object.entries(state.messages)) state.messages[roomId] = rows.filter(row => Date.now() - new Date(row.created_at).getTime() < messageRetentionMs(roomId));
       cleanupExpiredMediaUrls();
       if (!state.showInfo) renderMessages(false);
     }, 60_000);

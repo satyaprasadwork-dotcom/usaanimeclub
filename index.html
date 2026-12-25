@@ -61,7 +61,7 @@
               { "@type": "Question", "name": "Do I need an account to join USA Anime Club?", "acceptedAnswer": { "@type": "Answer", "text": "No. Choose a display name to join chat; you do not need to provide an email address." } },
               { "@type": "Question", "name": "Can I join a private anime group?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Private groups are invite-only. Join with a valid invite link or code shared by a room member." } },
               { "@type": "Question", "name": "What can I share in chat?", "acceptedAnswer": { "@type": "Answer", "text": "You can send text, thousands of emojis and reactions, and PNG, JPG, WebP, or GIF files up to 6 MB." } },
-              { "@type": "Question", "name": "How long are chat messages kept?", "acceptedAnswer": { "@type": "Answer", "text": "Chat messages and their attached media are available for 12 hours, then removed." } }
+              { "@type": "Question", "name": "How long are chat messages kept?", "acceptedAnswer": { "@type": "Answer", "text": "Global Chat messages and their attached media are available for 12 hours; messages and attached media in public and private groups are available for 24 hours, then removed." } }
             ]
           }
         ]
@@ -85,7 +85,7 @@
         <div class="room-heading"><span class="side-label">YOUR GROUPS</span><button class="icon-button small" id="addRoom" aria-label="Create a group" title="Create a group">+</button></div>
         <div class="room-list" id="roomList"></div>
         <div class="sidebar-bottom">
-          <div class="retention-note"><span>12h</span><small>Chat messages clear after 12 hours.</small></div>
+          <div class="retention-note"><span>12h / 24h</span><small>Global: 12 hours. Groups: 24 hours.</small></div>
           <button class="profile-button" id="profileButton"><span class="avatar avatar-me" id="profileAvatar">?</span><span class="profile-text"><strong id="profileName">Anime fan</strong><small>Guest</small></span><span class="profile-more">···</span></button>
         </div>
       </aside>
@@ -118,7 +118,7 @@
                 <button class="send-button" type="submit" aria-label="Send message">Send <span>↑</span></button>
               </div>
               <div class="reply-preview hidden" id="replyPreview"><span class="reply-preview-icon" aria-hidden="true">↩</span><div><strong>Replying to</strong><span id="replyPreviewText"></span></div><button class="icon-button small" type="button" id="cancelReply" aria-label="Cancel reply">×</button></div>
-              <div class="composer-footer"><span>Enter to send · Shift + Enter for a new line</span><span class="expire-note">Messages disappear after 12 hours</span></div>
+              <div class="composer-footer"><span>Enter to send · Shift + Enter for a new line</span><span class="expire-note" id="expireNote">Messages disappear after 12 hours</span></div>
               <div class="emoji-picker hidden" id="emojiPicker" aria-label="Choose an emoji">
                 <div class="emoji-picker-heading">Pick your mood</div>
                 <label class="sr-only" for="emojiSearch">Search emojis</label>
@@ -131,7 +131,7 @@
           </div>
           <aside class="right-rail" aria-label="Group chats and chat details">
             <section class="rail-section"><div class="rail-title-row"><div><div class="side-label">PUBLIC GROUPS</div><h2>Find your people</h2></div><button class="text-link" id="exploreRooms">See all</button></div><div class="suggested-rooms" id="suggestedRooms"></div></section>
-            <section class="rail-section room-guidance"><div class="side-label">ROOM NOTES</div><p>Keep the chat kind. Add an episode label before plot details.</p><p>Messages and attached media are removed after 12 hours.</p></section>
+            <section class="rail-section room-guidance"><div class="side-label">ROOM NOTES</div><p>Keep the chat kind. Add an episode label before plot details.</p><p>Global messages and media are removed after 12 hours; public and private group messages and media are removed after 24 hours.</p></section>
           </aside>
         </section>
 
@@ -159,7 +159,7 @@
             <div><dt>Do I need an account?</dt><dd>No. Choose a display name; an email address is not required.</dd></div>
             <div><dt>How do private groups work?</dt><dd>They are invite-only. Join with a valid invite link or code from a room member.</dd></div>
             <div><dt>What can I share?</dt><dd>Text, thousands of emojis and reactions, and PNG, JPG, WebP, or GIF files up to 6 MB.</dd></div>
-            <div><dt>How long does chat history stay?</dt><dd>Messages and attached media are available for 12 hours, then removed.</dd></div>
+            <div><dt>How long does chat history stay?</dt><dd>Global Chat messages and attached media are available for 12 hours; public and private group messages and media are available for 24 hours, then removed.</dd></div>
           </dl>
         </div>
       </div>
@@ -180,7 +180,7 @@
     <div class="modal-backdrop hidden" id="inviteModal" role="dialog" aria-modal="true" aria-labelledby="inviteTitle"><div class="modal invite-modal"><button class="modal-close" data-close="inviteModal" aria-label="Close">×</button><div class="side-label">GROUP CHATS</div><h2 id="inviteTitle">Join a group</h2><p>Paste a public group link or ID, or a private invite link or code.</p><form id="inviteForm" class="invite-form"><label class="sr-only" for="inviteInput">Group link, ID, or invite code</label><input id="inviteInput" placeholder="Paste link, ID, or code" required /><button class="primary-button">Join group</button></form><div class="name-error" id="inviteError" role="alert"></div></div></div>
 
     <div class="toast" id="toast" role="status"></div><div class="mobile-scrim" id="mobileScrim"></div>
-    <script src="config.js?v=20261225-uac-live2"></script><script src="emoji-data.js?v=20261224-uac2"></script><script src="aws-chat-client.js?v=20261225-uac-invite-preview1"></script><script src="app.js?v=20261225-uac-unique-names1"></script>
+    <script src="config.js?v=20261225-uac-live2"></script><script src="emoji-data.js?v=20261224-uac2"></script><script src="aws-chat-client.js?v=20261225-uac-invite-preview1"></script><script src="app.js?v=20261225-retention1"></script>
 
   <footer class="site-footer footer-rich footer-atlas">
     <div class="footer-atlas-inner">
