@@ -29,6 +29,7 @@
     emojiCategory: "All",
     emojiFiltered: [],
     emojiShown: 0,
+    emojiHasMore: false,
     emojiCaretStart: 0,
     emojiCaretEnd: 0,
     groupFilter: "All",
@@ -297,7 +298,10 @@
     const choices = state.rooms.filter(room => room.id !== state.activeRoomId && room.id !== "global" && room.visibility === "public").slice(0, 3);
     els.suggestedRooms.innerHTML = choices.length
       ? choices.map(room => `<button class="suggestion-room" type="button" data-room="${escapeHtml(room.id)}"><span class="suggestion-art" style="--room-color:${escapeHtml(room.color || "#e8e2ff")}">${escapeHtml(room.name.trim().charAt(0).toUpperCase())}</span><span class="suggestion-copy"><strong>${escapeHtml(room.name)}</strong><small>${escapeHtml(room.topic || "Anime")} · Public group</small></span><span class="suggestion-live">↗</span></button>`).join("")
-     function renderDirectory() {
+      : `<div class="suggestions-empty">No public groups yet. Create one and start the conversation.</div>`;
+  }
+
+  function renderDirectory() {
     const rawQuery = $("#roomSearch").value.trim();
     const query = rawQuery.toLowerCase();
     const reference = parseGroupReference(rawQuery);
@@ -996,15 +1000,52 @@
     els.emojiCategories.innerHTML = names.map(name => `<button type="button" class="emoji-category ${state.emojiCategory === name ? "is-active" : ""}" data-emoji-category="${escapeHtml(name)}" aria-pressed="${state.emojiCategory === name}">${escapeHtml(name === "Recent" ? "Recent" : name === "All" ? "All" : short[name] || name)}</button>`).join("");
   }
 
+  const emojiGlyphCache = new Map();
+  let emojiGlyphCanvas = null;
+  let emojiGlyphContext = null;
+  let missingEmojiPixels = null;
+
+  function emojiGlyphPixels(emoji) {
+    if (!emojiGlyphCanvas) {
+      emojiGlyphCanvas = document.createElement("canvas");
+      emojiGlyphCanvas.width = 72;
+      emojiGlyphCanvas.height = 48;
+      emojiGlyphContext = emojiGlyphCanvas.getContext("2d", { willReadFrequently: true });
+      if (!emojiGlyphContext) return null;
+      emojiGlyphContext.textAlign = "left";
+      emojiGlyphContext.textBaseline = "top";
+      emojiGlyphContext.font = '32px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+      emojiGlyphContext.fillStyle = "#16131f";
+    }
+    if (!emojiGlyphContext) return null;
+    emojiGlyphContext.clearRect(0, 0, emojiGlyphCanvas.width, emojiGlyphCanvas.height);
+    emojiGlyphContext.fillText(emoji, 2, 2, emojiGlyphCanvas.width - 4);
+    return emojiGlyphContext.getImageData(0, 0, emojiGlyphCanvas.width, emojiGlyphCanvas.height).data;
+  }
   function isEmojiAvailableInPalette(emoji) {
     if (emoji === "🇨🇶") return false;
     const codePoints = Array.from(emoji, character => character.codePointAt(0));
     if (codePoints.includes(0x200D) && codePoints.includes(0x1FA70)) return false;
-    return !codePoints.some(codePoint => unavailableEmojiCodePoints.has(codePoint));
+    if (codePoints.some(codePoint => unavailableEmojiCodePoints.has(codePoint))) return false;
+    if (emojiGlyphCache.has(emoji)) return emojiGlyphCache.get(emoji);
+
+    const pixels = emojiGlyphPixels(emoji);
+    if (!pixels) return true;
+    if (!missingEmojiPixels) missingEmojiPixels = emojiGlyphPixels(String.fromCodePoint(0x10FFFF));
+    let difference = 0;
+    let visible = 0;
+    for (let index = 0; index < pixels.length; index += 4) {
+      if (pixels[index + 3] > 8) visible += pixels[index + 3];
+      if (pixels[index] !== missingEmojiPixels[index] || pixels[index + 1] !== missingEmojiPixels[index + 1] || pixels[index + 2] !== missingEmojiPixels[index + 2] || pixels[index + 3] !== missingEmojiPixels[index + 3]) difference += 1;
+      if (difference > 24 && visible > 24) break;
+    }
+    const supported = difference > 24 && visible > 24;
+    emojiGlyphCache.set(emoji, supported);
+    return supported;
   }
 
   function renderEmojiResults(reset = true) {
-    const data = (window.USAA_EMOJI_DATA || []).filter(item => isEmojiAvailableInPalette(item[0]));
+    const data = window.USAA_EMOJI_DATA || [];
     if (reset) state.emojiShown = 0;
     const query = (els.emojiSearch.value || "").trim().toLowerCase();
     let source = state.emojiCategory === "Recent"
@@ -1012,11 +1053,17 @@
       : data.filter(item => state.emojiCategory === "All" || item[2] === state.emojiCategory);
     if (query) source = source.filter(item => item[1].toLowerCase().includes(query) || item[0].includes(query));
     state.emojiFiltered = source;
-    if (!state.emojiShown) state.emojiShown = Math.min(120, source.length);
-    else if (!reset) state.emojiShown = Math.min(source.length, state.emojiShown + 120);
-    const shown = source.slice(0, state.emojiShown);
+    const targetCount = state.emojiShown + 120;
+    const shown = [];
+    let scanned = 0;
+    while (shown.length < targetCount && scanned < source.length) {
+      const item = source[scanned++];
+      if (isEmojiAvailableInPalette(item[0])) shown.push(item);
+    }
+    state.emojiShown = shown.length;
+    state.emojiHasMore = scanned < source.length;
     els.emojiGrid.innerHTML = shown.map(item => `<button class="emoji-choice" type="button" data-emoji="${escapeHtml(item[0])}" aria-label="${escapeHtml(item[1])}" title="${escapeHtml(item[1])}">${escapeHtml(item[0])}</button>`).join("");
-    els.emojiCount.textContent = source.length ? `Showing ${shown.length} of ${source.length} emojis` : "No emojis match that search.";
+    els.emojiCount.textContent = shown.length ? `Showing ${shown.length} supported emojis` : "No supported emojis match that search.";
   }
 
   function openEmojiPicker(trigger, reactionMessageId = null) {
@@ -1135,7 +1182,7 @@
       renderEmojiResults();
     });
     els.emojiGrid.addEventListener("scroll", () => {
-      if (els.emojiGrid.scrollTop + els.emojiGrid.clientHeight >= els.emojiGrid.scrollHeight - 48 && state.emojiShown < state.emojiFiltered.length) renderEmojiResults(false);
+      if (els.emojiGrid.scrollTop + els.emojiGrid.clientHeight >= els.emojiGrid.scrollHeight - 48 && state.emojiHasMore) renderEmojiResults(false);
     });
     els.emojiPicker.addEventListener("click", event => {
       const choice = event.target.closest("[data-emoji]");
