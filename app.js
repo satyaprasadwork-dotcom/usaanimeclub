@@ -641,25 +641,28 @@
   }
 
   async function copyText(text, successMessage) {
+    let copied = false;
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
-      } else {
-        const fallback = document.createElement("textarea");
+        copied = true;
+      }
+    } catch { /* use the local clipboard fallback */ }
+    if (!copied) {
+      let fallback;
+      try {
+        fallback = document.createElement("textarea");
         fallback.value = text;
         fallback.setAttribute("readonly", "");
         fallback.style.position = "fixed";
         fallback.style.opacity = "0";
         document.body.appendChild(fallback);
         fallback.select();
-        const copied = document.execCommand("copy");
-        fallback.remove();
-        if (!copied) throw new Error("Clipboard copy failed");
-      }
-      showToast(successMessage);
-    } catch {
-      showToast(`Copy this group link: ${text}`);
+        copied = document.execCommand("copy");
+      } catch { copied = false; }
+      finally { fallback?.remove(); }
     }
+    showToast(copied ? successMessage : `Copy this group link: ${text}`);
   }
 
   async function createRoom() {
