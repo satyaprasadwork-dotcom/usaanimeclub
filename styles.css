@@ -22,7 +22,7 @@
 
 * { box-sizing: border-box; }
 html, body { width: 100%; min-width: 320px; min-height: 100%; margin: 0; }
-body { color: var(--ink); background: var(--canvas); font-size: 14px; }
+body { display: flex; flex-direction: column; min-height: 100vh; color: var(--ink); background: var(--canvas); font-size: 14px; }
 body::before { position: fixed; z-index: -1; inset: 0; background-image: radial-gradient(#b8ae9c 0.65px, transparent 0.65px); background-size: 15px 15px; opacity: .14; content: ""; pointer-events: none; }
 button, input, textarea, select { font: inherit; }
 button { color: inherit; cursor: pointer; }
@@ -733,19 +733,20 @@ body::before {
 .site-footer.footer-rich.footer-atlas {
   position: relative;
   isolation: isolate;
-  width: min(100% - 48px, 1180px);
+  flex: 0 0 auto;
+  width: 100%;
   max-width: none;
-  margin: 40px auto 24px;
-  padding: 25px 34px 18px;
+  margin: auto 0 0;
+  padding: 25px 24px 18px;
   overflow: hidden;
-  border: 1px solid rgba(255,255,255,.12);
-  border-radius: 26px 26px 10px 26px;
+  border: 0;
+  border-radius: 0;
   color: #f7f1ff;
   background:
     radial-gradient(ellipse at 79% 44%, rgba(117,75,174,.25), transparent 37%),
     radial-gradient(ellipse at 97% 0%, rgba(255,79,163,.18), transparent 35%),
     linear-gradient(128deg, #170d28 0%, #25143e 51%, #301d4b 100%);
-  box-shadow: 0 24px 60px rgba(38,17,59,.18);
+  box-shadow: none;
 }
 .footer-atlas::before {
   position: absolute;
@@ -759,6 +760,9 @@ body::before {
   pointer-events: none;
 }
 .footer-atlas-top {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -801,6 +805,9 @@ body::before {
   box-shadow: 0 0 12px rgba(201,245,81,.82);
 }
 .footer-atlas-body {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
   display: grid;
   grid-template-columns: minmax(300px,.88fr) minmax(400px,1.12fr);
   align-items: center;
@@ -916,6 +923,9 @@ body::before {
 .footer-globe-spark-small { fill: #ff8bcb; }
 .footer-globe-star { fill: #fff; opacity: .76; }
 .footer-atlas-bottom {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
   display: grid;
   grid-template-columns: minmax(180px,.85fr) minmax(360px,1.6fr) minmax(155px,.8fr);
   align-items: center;
@@ -948,10 +958,10 @@ body::before {
 }
 @media (max-width: 760px) {
   .site-footer.footer-rich.footer-atlas {
-    width: calc(100% - 28px);
-    margin: 28px auto 14px;
+    width: 100%;
+    margin: auto 0 0;
     padding: 20px 18px 15px;
-    border-radius: 21px 21px 8px 21px;
+    border-radius: 0;
   }
   .footer-atlas-top { align-items: flex-start; gap: 12px; }
   .footer-atlas-badge { max-width: 145px; padding: 7px 9px; font-size: 8px; line-height: 1.45; }
