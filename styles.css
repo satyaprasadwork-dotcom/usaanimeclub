@@ -1325,3 +1325,9 @@ body::before {
   .footer-atlas-main > * { min-width: 0; }
   .footer-atlas-link-group a { overflow-wrap: anywhere; }
 }
+
+
+/* Keep decorative header rays still on mobile to reduce continuous animation work. */
+@media (max-width: 720px) {
+  .chat-header::after { animation: none; }
+}
