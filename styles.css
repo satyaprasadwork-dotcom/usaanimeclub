@@ -565,3 +565,168 @@ body::before {
 @media (prefers-reduced-motion:reduce) {
   .message-highlight { animation:none; }
 }
+
+/* USA Anime Club visual refresh inspired by the supplied chat prototype. */
+:root {
+  --ink: #24142f;
+  --ink-soft: #51445a;
+  --muted: #6f6078;
+  --quiet: #a89aae;
+  --line: #e7dbc8;
+  --paper: #fffaf0;
+  --canvas: #f6eedf;
+  --plum: #2b1242;
+  --violet: #7446f0;
+  --violet-deep: #542bb6;
+  --lilac: #eee6ff;
+  --coral: #ff6b6b;
+  --citrus: #c9f551;
+  --mint: #8fe3d2;
+}
+
+body { background: var(--canvas); }
+body::before {
+  background-image: radial-gradient(rgba(43,18,66,.13) .7px, transparent .7px);
+  background-position: 0 0;
+  background-size: 18px 18px;
+  opacity: .42;
+}
+.sidebar { background: linear-gradient(170deg, #2b1242, #3b1859); }
+.sidebar::before { width: 4px; opacity: .95; }
+.brand-mark, .footer-brand .brand-mark {
+  border-radius: 12px 9px 14px 10px;
+  color: var(--citrus);
+  background: var(--violet);
+  font-size: 0;
+  letter-spacing: 0;
+  transform: none;
+}
+.brand-mark::before, .footer-brand .brand-mark::before {
+  content: "✦";
+  color: var(--citrus);
+  font-size: 26px;
+  line-height: 1;
+}
+.brand:hover .brand-mark { transform: rotate(9deg) scale(.92); }
+.topbar { border-bottom-color: var(--line); }
+.connection-pill { border-color: var(--line); color: var(--muted); background: var(--paper); }
+.connection-pill.live { border-color: #a6d8a5; color: #276c41; background: #eef8e6; }
+.connection-pill.offline { border-color: #f0b4a8; color: #87373a; background: #ffe9e4; }
+.chat-column {
+  border-color: var(--line);
+  border-radius: 18px 12px 20px 14px;
+  background: var(--paper);
+  box-shadow: 0 15px 38px rgba(43,18,66,.09);
+}
+.chat-header {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-bottom: 0;
+  color: #fff;
+  background: linear-gradient(112deg, var(--plum), var(--violet) 65%, var(--coral));
+}
+.chat-header::after {
+  position: absolute;
+  z-index: -1;
+  inset: -65% -20%;
+  background: repeating-conic-gradient(from 0deg at 82% 50%,rgba(255,255,255,.11) 0 3deg,transparent 3deg 12deg);
+  content: "";
+  pointer-events: none;
+  animation: uac-header-rays 40s linear infinite;
+}
+@keyframes uac-header-rays { to { transform: rotate(360deg); } }
+.room-mark { color: var(--plum); background: var(--citrus); box-shadow: 0 8px 24px rgba(30,12,49,.2); }
+.room-eyebrow { color: var(--citrus); }
+.room-heading-copy h1 { color: #fff; }
+.room-heading-copy p { color: rgba(255,255,255,.82); }
+.room-presence { color: rgba(255,255,255,.84); }
+.room-presence strong { color: #fff; }
+.room-presence i { background: var(--citrus); box-shadow: 0 0 0 3px rgba(201,245,81,.2); }
+.room-privacy { border-color: rgba(255,255,255,.25); color: #fff; background: rgba(255,255,255,.12); }
+.chat-header .outline-button {
+  border-color: var(--citrus);
+  color: var(--plum);
+  background: var(--citrus);
+}
+.chat-header .outline-button:hover { border-color: #d9ff77; background: #d9ff77; }
+.chat-messages { scrollbar-color: #b9a7d2 transparent; }
+.message-bubble { border-color: var(--line); background: #f5eedf; box-shadow: 0 4px 16px rgba(43,18,66,.06); }
+.message-body { color: var(--ink); }
+.chat-message.from-me .message-bubble { border-color: var(--violet); background: var(--violet); }
+.chat-message.from-me .message-body { color: #fff; }
+.composer-wrap { border-top-color: var(--line); background: var(--paper); }
+.composer-row { border-color: #d9ccba; background: #fff; }
+.composer-row:focus-within { border-color: var(--violet); box-shadow: 0 0 0 4px rgba(116,70,240,.1); }
+.composer-tool:hover, .emoji-button:hover { color: var(--plum); background: var(--lilac); }
+.send-button {
+  border-radius: 12px 9px 13px 10px;
+  color: var(--plum);
+  background: var(--citrus);
+  box-shadow: none;
+}
+.send-button:hover { color: var(--plum); background: #d9ff77; filter: none; }
+.send-button span { color: var(--citrus); background: var(--plum); }
+.right-rail { padding-top: 2px; }
+.rail-section {
+  border-color: var(--line);
+  border-radius: 18px 12px 20px 14px;
+  background: var(--paper);
+  box-shadow: 0 10px 25px rgba(43,18,66,.07);
+}
+.suggestion-room:hover { background: #f5eedf; }
+.room-guidance { border-color: #d9e8a0; background: #eef7cc; }
+.room-guidance .side-label { color: #5d692e; }
+.room-guidance p { color: #4f5831; }
+.directory-top { border-bottom-color: var(--line); }
+.directory-top .side-label, .modal-content .side-label, .modal-heading .side-label, .invite-modal > .side-label { color: var(--violet-deep); }
+.directory-search { border-color: #d9ccba; border-radius: 12px; background: var(--paper); }
+.directory-search:focus-within { border-color: var(--violet); box-shadow: 0 0 0 4px rgba(116,70,240,.1); }
+.filter-tab.selected { border-color: var(--citrus); color: var(--plum); background: var(--citrus); }
+.room-card {
+  border-color: var(--line);
+  border-radius: 18px 12px 20px 14px;
+  background: var(--paper);
+  box-shadow: 0 10px 25px rgba(43,18,66,.07);
+}
+.room-card::before {
+  width: 100%;
+  height: 60px;
+  background: radial-gradient(circle at 84% 35%,var(--citrus) 0 16px,transparent 17px),repeating-linear-gradient(125deg,transparent 0 18px,rgba(255,255,255,.17) 18px 21px),linear-gradient(120deg,var(--tile,var(--plum)),var(--violet));
+}
+.room-card:hover { border-color: #bba8dc; box-shadow: 0 18px 32px rgba(43,18,66,.13); }
+.room-card-art { color: var(--plum); background: var(--citrus); }
+.room-card-bottom { border-top-color: var(--line); }
+.join-room-button { border-color: #d7c8ee; color: var(--violet-deep); background: var(--lilac); }
+.join-room-button:hover { color: #fff; background: var(--violet-deep); }
+.empty-directory { border-color: #cbbbdc; background: rgba(255,250,240,.82); }
+.modal-backdrop { background: rgba(25,10,40,.62); }
+.modal { border-color: rgba(255,255,255,.8); border-radius: 18px 12px 20px 14px; background: var(--paper); }
+.name-modal::before { border-color: rgba(116,70,240,.18); box-shadow: 0 0 0 15px rgba(116,70,240,.04),0 0 0 31px rgba(116,70,240,.025); }
+.name-modal::after { background: var(--coral); }
+.name-form input, .invite-form input, .create-form input, .create-form textarea, .create-form select { border-color: #d9ccba; background: #fff; }
+.name-form input:focus, .invite-form input:focus, .create-form input:focus, .create-form textarea:focus, .create-form select:focus { border-color: var(--violet); box-shadow: 0 0 0 4px rgba(116,70,240,.1); }
+.primary-button {
+  border-color: var(--violet);
+  border-radius: 12px 9px 13px 10px;
+  background: var(--violet);
+  box-shadow: 0 7px 18px rgba(116,70,240,.2);
+}
+.primary-button:hover { border-color: var(--violet-deep); background: var(--violet-deep); }
+.secondary-button, .outline-button { border-radius: 12px 9px 13px 10px; }
+.emoji-picker { border-color: #ddcfee; border-radius: 18px 12px 20px 14px; background: var(--paper); }
+.emoji-category { border-color: var(--line); color: var(--muted); }
+.emoji-category.is-active { border-color: var(--violet); background: var(--violet); }
+.emoji-grid button:hover { background: var(--lilac); }
+.club-info { border-color: var(--line); border-radius: 18px 12px 20px 14px; background: var(--paper); box-shadow: 0 14px 40px rgba(43,18,66,.07); }
+.club-info-link, .club-policy-links a, .site-footer a { color: var(--violet-deep); }
+.site-footer.footer-rich {
+  border-radius: 18px 12px 20px 14px;
+  background: radial-gradient(circle at 88% 0%,rgba(255,107,107,.25),transparent 34%),linear-gradient(120deg,#2b1242,#3b1859 58%,#4a2169);
+  box-shadow: 0 18px 50px rgba(43,18,66,.16);
+}
+
+@media (max-width: 720px) {
+  .chat-column { border-radius: 18px 12px 20px 14px; }
+  .chat-header { border-radius: 18px 12px 0 0; }
+}
