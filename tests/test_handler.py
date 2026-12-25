@@ -3,7 +3,7 @@ import os
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 os.environ.setdefault("CHAT_TABLE", "usaanimeclub-test-chat")
 os.environ.setdefault("MEDIA_BUCKET", "usaanimeclub-test-media")
@@ -31,7 +31,7 @@ class ChatHandlerTests(unittest.TestCase):
         self.assertIn("could not be read", json.loads(result["body"])["error"])
 
     def test_publish_event_uses_generated_appsync_http_hostname(self):
-        urlopen = Mock()
+        urlopen = MagicMock()
         urlopen.return_value.__enter__.return_value.status = 200
         with patch.dict(os.environ, {
             "EVENTS_API_HTTP_HOST": "generated.appsync-api.ap-south-1.amazonaws.com",
