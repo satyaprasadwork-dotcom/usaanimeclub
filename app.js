@@ -337,9 +337,9 @@
       state.user = null;
       setConnectionBadge("OFFLINE", "offline");
       showConnectionState("Couldn’t connect to chat", "Reconnecting automatically. You can also try again.", true);
-      if (state.reconnectAttempts < 4 && !state.reconnectTimer) {
-        const delay = Math.min(30000, 1500 * (2 ** state.reconnectAttempts));
-        state.reconnectAttempts += 1;
+      if (!state.reconnectTimer) {
+        const delay = Math.min(30000, 1500 * (2 ** Math.min(state.reconnectAttempts, 5)));
+        state.reconnectAttempts = Math.min(state.reconnectAttempts + 1, 5);
         state.reconnectTimer = setTimeout(() => {
           state.reconnectTimer = null;
           void initChatBackend();
