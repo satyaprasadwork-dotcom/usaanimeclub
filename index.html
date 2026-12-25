@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#29223f" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="description" content="Join USA Anime Club for live anime chat, public and private group rooms, spoiler-safe conversations, and image or GIF sharing. Pick a display name—no account needed." />
+    <meta name="theme-color" content="#661eff" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261224-uac" />
+    <meta name="description" content="Join USA Anime Club for live anime chat, colorful public and private rooms, full emoji reactions, and image or GIF sharing. Pick a display name—no account needed." />
     <meta name="robots" content="index,follow,max-image-preview:large" />
     <link rel="canonical" href="https://usaanimeclub.com/" />
     <meta property="og:type" content="website" />
@@ -24,6 +24,7 @@
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <!-- Google tag (gtag.js) -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=GT-TWTRKPVN"></script>
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7937216909291905" crossorigin="anonymous"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){window.dataLayer.push(arguments);}
@@ -74,7 +75,7 @@
   <body>
     <div class="app-shell">
       <aside class="sidebar" id="sidebar" aria-label="Main navigation">
-        <a class="brand" href="#global" aria-label="USA Anime Club home"><span class="brand-mark">ua</span><span class="brand-copy"><strong>USA Anime Club</strong><small>Anime fans, together</small></span></a>
+        <a class="brand" href="#global" aria-label="USA Anime Club home"><span class="brand-mark">UAC</span><span class="brand-copy"><strong>USA Anime Club</strong><small>Anime fans, together</small></span></a>
         <div class="side-label">CHATS</div>
         <nav class="primary-nav">
           <button class="nav-item is-active" data-view="live"><span class="nav-icon">◎</span><span>Global Chat</span></button>
@@ -116,20 +117,21 @@
                 <button class="emoji-button" type="button" id="emojiButton" aria-label="Choose an emoji" title="Choose an emoji">☺</button>
                 <button class="send-button" type="submit" aria-label="Send message">Send <span>↑</span></button>
               </div>
-              <div class="composer-footer"><span>Enter to send · Shift + Enter for a new line</span><button class="spoiler-toggle" id="spoilerToggle" type="button" aria-pressed="false">Mark spoiler</button><span class="expire-note">Messages disappear after 12 hours</span></div>
+              <div class="reply-preview hidden" id="replyPreview"><span class="reply-preview-icon" aria-hidden="true">↩</span><div><strong>Replying to</strong><span id="replyPreviewText"></span></div><button class="icon-button small" type="button" id="cancelReply" aria-label="Cancel reply">×</button></div>
+              <div class="composer-footer"><span>Enter to send · Shift + Enter for a new line</span><span class="expire-note">Messages disappear after 12 hours</span></div>
               <div class="emoji-picker hidden" id="emojiPicker" aria-label="Choose an emoji">
-                <div class="emoji-picker-heading">Quick emojis</div>
-                <div class="emoji-grid">
-                  <button type="button" data-emoji="😂">😂</button><button type="button" data-emoji="😭">😭</button><button type="button" data-emoji="😳">😳</button><button type="button" data-emoji="😍">😍</button><button type="button" data-emoji="😎">😎</button>
-                  <button type="button" data-emoji="❤️">❤️</button><button type="button" data-emoji="💜">💜</button><button type="button" data-emoji="✨">✨</button><button type="button" data-emoji="🔥">🔥</button><button type="button" data-emoji="🙌">🙌</button>
-                  <button type="button" data-emoji="🌸">🌸</button><button type="button" data-emoji="🌙">🌙</button><button type="button" data-emoji="⭐">⭐</button><button type="button" data-emoji="🍜">🍜</button><button type="button" data-emoji="🐱">🐱</button><button type="button" data-emoji="🦊">🦊</button>
-                </div>
+                <div class="emoji-picker-heading">Pick your mood</div>
+                <label class="sr-only" for="emojiSearch">Search emojis</label>
+                <input class="emoji-search" id="emojiSearch" type="search" placeholder="Search all emojis" autocomplete="off" />
+                <div class="emoji-categories" id="emojiCategories" role="group" aria-label="Emoji categories"></div>
+                <div class="emoji-grid" id="emojiGrid" role="listbox" aria-label="Emoji results"></div>
+                <div class="emoji-count" id="emojiCount" aria-live="polite"></div>
               </div>
             </form>
           </div>
           <aside class="right-rail" aria-label="Group chats and chat details">
             <section class="rail-section"><div class="rail-title-row"><div><div class="side-label">PUBLIC GROUPS</div><h2>Find your people</h2></div><button class="text-link" id="exploreRooms">See all</button></div><div class="suggested-rooms" id="suggestedRooms"></div></section>
-            <section class="rail-section room-guidance"><div class="side-label">ROOM NOTES</div><p>Keep the chat kind. Mark fresh story details as spoilers.</p><p>Messages and attached media are removed after 12 hours.</p></section>
+            <section class="rail-section room-guidance"><div class="side-label">ROOM NOTES</div><p>Keep the chat kind. Add an episode label before plot details.</p><p>Messages and attached media are removed after 12 hours.</p></section>
           </aside>
         </section>
 
@@ -156,14 +158,21 @@
           <dl>
             <div><dt>Do I need an account?</dt><dd>No. Choose a display name; an email address is not required.</dd></div>
             <div><dt>How do private groups work?</dt><dd>They are invite-only. Join with a valid invite link or code from a room member.</dd></div>
-            <div><dt>What can I share?</dt><dd>Text, emojis, reactions, spoiler-marked messages, and PNG, JPG, WebP, or GIF files up to 6 MB.</dd></div>
+            <div><dt>What can I share?</dt><dd>Text, thousands of emojis and reactions, and PNG, JPG, WebP, or GIF files up to 6 MB.</dd></div>
             <div><dt>How long does chat history stay?</dt><dd>Messages and attached media are available for 12 hours, then removed.</dd></div>
           </dl>
         </div>
       </div>
     </section>
 
-    <footer class="site-footer"><span>USA Anime Club · Anime fans, together.</span><a href="mailto:satyaprasadwork@gmail.com">Contact</a></footer>
+    <footer class="site-footer footer-rich">
+      <div class="footer-main">
+        <a class="footer-brand" href="/" aria-label="USA Anime Club home"><span class="brand-mark">UAC</span><span><strong>USA Anime Club</strong><small>Anime fans, together.</small></span></a>
+        <p>Find your people. Share the hype. Make every anime night a little louder.</p>
+        <nav class="footer-links" aria-label="Explore"><a href="/guides/">Guides &amp; stories</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/community-guidelines/">Community guidelines</a></nav>
+      </div>
+      <div class="footer-bottom"><span>13+ community · Be kind, share the joy.</span><a href="mailto:satyaprasadwork@gmail.com">Contact the club ↗</a><span>© 2026 USA Anime Club</span></div>
+    </footer>
 
     <input class="hidden" id="attachInput" type="file" accept="image/png,image/jpeg,image/webp" />
     <input class="hidden" id="gifInput" type="file" accept="image/gif,.gif" />
@@ -177,7 +186,7 @@
     <div class="modal-backdrop hidden" id="inviteModal" role="dialog" aria-modal="true" aria-labelledby="inviteTitle"><div class="modal invite-modal"><button class="modal-close" data-close="inviteModal" aria-label="Close">×</button><div class="side-label">GROUP CHATS</div><h2 id="inviteTitle">Join a group</h2><p>Paste a public group link or ID, or a private invite link or code.</p><form id="inviteForm" class="invite-form"><label class="sr-only" for="inviteInput">Group link, ID, or invite code</label><input id="inviteInput" placeholder="Paste link, ID, or code" required /><button class="primary-button">Join group</button></form><div class="name-error" id="inviteError" role="alert"></div></div></div>
 
     <div class="toast" id="toast" role="status"></div><div class="mobile-scrim" id="mobileScrim"></div>
-    <script src="config.js?v=20261224-seo1"></script><script src="aws-chat-client.js?v=20261224-stability2"></script><script src="app.js?v=20261224-stability2"></script>
+    <script src="config.js?v=20261224-seo1"></script><script src="emoji-data.js?v=20261224-uac2"></script><script src="aws-chat-client.js?v=20261224-live1"></script><script src="app.js?v=20261224-live1"></script>
   </body>
 </html>
 
