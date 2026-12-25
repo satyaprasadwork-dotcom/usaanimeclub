@@ -1,4 +1,7 @@
 User-agent: *
 Allow: /
+Disallow: /moderation/
+Disallow: /*?invite=
+Disallow: /*?room=
 
 Sitemap: https://usaanimeclub.com/sitemap.xml
