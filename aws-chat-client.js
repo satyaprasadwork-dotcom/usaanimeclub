@@ -3,6 +3,8 @@
   const cfg = window.USAA_CONFIG || {};
   const base = String(cfg.chatApiUrl || "").replace(/\/+$/, "");
   const apiId = String(cfg.eventsApiId || "");
+  const eventsApiHttpHost = String(cfg.eventsApiHttpHost || "");
+  const eventsApiRealtimeHost = String(cfg.eventsApiRealtimeHost || "");
   const region = String(cfg.region || "ap-south-1");
   const key = "usaa.guest-session.v1";
   const session = () => {
@@ -81,7 +83,10 @@
     }
     auth() {
       const current = session();
-      return { Authorization: current?.access_token || "", host: apiId + ".appsync-api." + region + ".amazonaws.com" };
+      return {
+        Authorization: current?.access_token || "",
+        host: eventsApiHttpHost || (apiId + ".appsync-api." + region + ".amazonaws.com")
+      };
     }
     subscribe(fn) {
       this.status = fn || (() => {});
@@ -93,7 +98,8 @@
       if (this.closed) return;
       if (!apiId || !session()?.access_token) { this.status("CHANNEL_ERROR"); return; }
       const auth = btoa(JSON.stringify(this.auth())).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-      const url = "wss://" + apiId + ".appsync-realtime-api." + region + ".amazonaws.com/event/realtime";
+      const realtimeHost = eventsApiRealtimeHost || (apiId + ".appsync-realtime-api." + region + ".amazonaws.com");
+      const url = "wss://" + realtimeHost + "/event/realtime";
       const ws = new WebSocket(url, ["aws-appsync-event-ws", "header-" + auth]);
       this.socket = ws;
       const armHandshakeTimeout = () => {
