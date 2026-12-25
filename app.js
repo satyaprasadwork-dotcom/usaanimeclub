@@ -249,12 +249,19 @@
   }
 
   function renderDirectory() {
-    const query = $("#roomSearch").value.trim().toLowerCase();
+    const rawQuery = $("#roomSearch").value.trim();
+    const query = rawQuery.toLowerCase();
+    const reference = parseGroupReference(rawQuery);
+    const roomKey = reference && (reference.kind === "room" || reference.kind === "raw") ? reference.value.toLowerCase() : "";
     const rooms = state.rooms.filter(room => {
       if (room.id === "global" || room.isMain) return false;
       if (room.visibility === "private" && !room.isMember) return false;
       const matchesCategory = state.groupFilter === "All" || room.visibility === state.groupFilter.toLowerCase();
-      const matchesQuery = !query || `${room.name} ${room.description} ${room.topic}`.toLowerCase().includes(query);
+      const roomId = String(room.id).toLowerCase();
+      const roomSlug = String(room.slug || "").toLowerCase();
+      const matchesQuery = !query
+        || `${room.name} ${room.description} ${room.topic} ${room.id} ${room.slug || ""}`.toLowerCase().includes(query)
+        || Boolean(roomKey && (roomId === roomKey || roomSlug === roomKey));
       return matchesCategory && matchesQuery;
     });
     els.roomGrid.innerHTML = rooms.length ? rooms.map(room => {
@@ -262,7 +269,9 @@
       const actionText = room.isMember ? (isActive ? "You’re here ✓" : "Open ↗") : "Join group ↗";
       const actionLabel = room.isMember ? (isActive ? `Current group: ${room.name}` : `Open group: ${room.name}`) : `Join group: ${room.name}`;
       return `<article class="room-card" role="button" tabindex="0" data-card-room="${escapeHtml(room.id)}" aria-label="${escapeHtml(actionLabel)}"><div class="room-card-top"><span class="room-card-art" style="--tile:${escapeHtml(room.color || "#f4e8ff")}">${escapeHtml(room.emoji || "✦")}</span><span class="room-card-count">${room.visibility === "private" ? "Private" : "Public"}</span></div><h3>${escapeHtml(room.name)}</h3><p>${escapeHtml(room.description || "Find your people and talk about the things you love.")}</p><div class="room-card-bottom"><span class="topic-chip">${escapeHtml(room.topic || "Anime")}</span><span class="join-room-button" aria-hidden="true">${actionText}</span></div></article>`;
-    }).join("") : `<div class="empty-directory"><span>✦</span><strong>No public groups yet.</strong><small>Create a group and invite people who share your fandom.</small></div>`;
+    }).join("") : query
+      ? `<div class="empty-directory"><span>✦</span><strong>No groups found for that search.</strong><small>Try a group name, or use Join with link or ID.</small></div>`
+      : `<div class="empty-directory"><span>✦</span><strong>No public groups yet.</strong><small>Create a group and invite people who share your fandom.</small></div>`;
     const heading = $("#directoryHeading");
     if (heading) heading.textContent = `${state.groupFilter} groups`;
   }
@@ -1026,7 +1035,11 @@
     $("#addRoom").addEventListener("click", () => openModal(els.createModal));
     $("#directoryCreate").addEventListener("click", () => openModal(els.createModal));
     $("#exploreRooms").addEventListener("click", openDirectory);
-    $("#joinGroup").addEventListener("click", () => { $("#inviteError").textContent = ""; openModal(els.inviteModal, "#inviteInput"); });
+    $("#joinGroup").addEventListener("click", () => {
+      $("#inviteError").textContent = "";
+      $("#inviteInput").value = $("#roomSearch").value.trim();
+      openModal(els.inviteModal, "#inviteInput");
+    });
     $("#createRoomForm").addEventListener("submit", event => { event.preventDefault(); createRoom(event.currentTarget); });
     $("#shareRoom").addEventListener("click", async () => {
       const room = currentRoom();
