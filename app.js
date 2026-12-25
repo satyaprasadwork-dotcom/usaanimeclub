@@ -390,7 +390,7 @@
     const beforeTop = els.messages.scrollTop;
     const cutoff = new Date(Date.now() - TWELVE_HOURS).toISOString();
     const oldest = rows[0];
-    const { data, error } = await state.chat.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,created_at").eq("room_id", roomId).gte("created_at", cutoff).lt("created_at", oldest.created_at).order("created_at", { ascending: false }).limit(50);
+    const { data, error } = await state.chat.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,reply_to,created_at").eq("room_id", roomId).gte("created_at", cutoff).lt("created_at", oldest.created_at).order("created_at", { ascending: false }).limit(50);
     if (error) {
       showToast("Older messages couldn’t load. Try again in a moment.");
       state.loadingOlder = false;
