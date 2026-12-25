@@ -31,6 +31,7 @@
     emojiFiltered: [],
     emojiShown: 0,
     emojiHasMore: false,
+    emojiDataPromise: null,
     emojiCaretStart: 0,
     emojiCaretEnd: 0,
     groupFilter: "All",
@@ -50,7 +51,9 @@
     mediaUrls: new Map(),
     mediaRequests: new Map(),
     loading: false,
-    connectionAlertShown: false
+    connectionAlertShown: false,
+    startupComplete: false,
+    housekeepingTimer: null
   };
   const modalReturnFocus = new WeakMap();
 
@@ -556,7 +559,7 @@
         state.reconnectAttempts = Math.min(state.reconnectAttempts + 1, 5);
         state.reconnectTimer = setTimeout(() => {
           state.reconnectTimer = null;
-          void initChatBackend();
+          void reconnectAndFinishStartup();
         }, delay);
       }
       return false;
@@ -638,7 +641,7 @@
       if (error?.status === 401) {
         state.chat?.auth.clearSession();
         state.chat = null;
-        void initChatBackend();
+        void reconnectAndFinishStartup();
         return;
       }
       if (!error && String(roomId) === String(state.activeRoomId)) {
@@ -1156,22 +1159,27 @@
     els.emojiCount.textContent = shown.length ? `Showing ${shown.length} supported emojis` : "No supported emojis match that search.";
   }
 
-  function openEmojiPicker(trigger, reactionMessageId = null) {
-    const wasOpen = !els.emojiPicker.classList.contains("hidden");
-    if (wasOpen && reactionMessageId === null && state.reactionTarget === null) {
-      els.emojiPicker.classList.add("hidden");
-      return;
-    }
-    state.reactionTarget = reactionMessageId;
-    if (reactionMessageId === null) {
-      state.emojiCaretStart = els.messageInput.selectionStart ?? els.messageInput.value.length;
-      state.emojiCaretEnd = els.messageInput.selectionEnd ?? state.emojiCaretStart;
-    }
-    state.emojiCategory = "All";
-    els.emojiSearch.value = "";
-    renderEmojiCategories();
-    renderEmojiResults();
-    els.emojiPicker.classList.remove("hidden");
+  function loadEmojiData() {
+    if (Array.isArray(window.USAA_EMOJI_DATA)) return Promise.resolve(window.USAA_EMOJI_DATA);
+    if (state.emojiDataPromise) return state.emojiDataPromise;
+    state.emojiDataPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "/emoji-data.js?v=20261225-lazy-emoji1";
+      script.async = true;
+      script.onload = () => {
+        if (Array.isArray(window.USAA_EMOJI_DATA)) resolve(window.USAA_EMOJI_DATA);
+        else reject(new Error("Emoji data did not load."));
+      };
+      script.onerror = () => reject(new Error("Emoji data could not load."));
+      document.head.append(script);
+    }).catch(error => {
+      state.emojiDataPromise = null;
+      throw error;
+    });
+    return state.emojiDataPromise;
+  }
+
+  function positionEmojiPicker(trigger) {
     const rect = trigger.getBoundingClientRect();
     const pickerWidth = els.emojiPicker.offsetWidth || Math.min(390, window.innerWidth - 20);
     const pickerHeight = els.emojiPicker.offsetHeight || Math.min(430, window.innerHeight - 24);
@@ -1187,6 +1195,36 @@
     const top = Math.max(margin, Math.min(preferredTop, maxTop));
     els.emojiPicker.style.left = left + "px";
     els.emojiPicker.style.top = top + "px";
+  }
+
+  async function openEmojiPicker(trigger, reactionMessageId = null) {
+    const wasOpen = !els.emojiPicker.classList.contains("hidden");
+    if (wasOpen && reactionMessageId === null && state.reactionTarget === null) {
+      els.emojiPicker.classList.add("hidden");
+      return;
+    }
+    state.reactionTarget = reactionMessageId;
+    if (reactionMessageId === null) {
+      state.emojiCaretStart = els.messageInput.selectionStart ?? els.messageInput.value.length;
+      state.emojiCaretEnd = els.messageInput.selectionEnd ?? state.emojiCaretStart;
+    }
+    state.emojiCategory = "All";
+    els.emojiSearch.value = "";
+    els.emojiCategories.innerHTML = "";
+    els.emojiGrid.innerHTML = "";
+    els.emojiCount.textContent = "Loading emojis…";
+    els.emojiPicker.classList.remove("hidden");
+    positionEmojiPicker(trigger);
+    try {
+      await loadEmojiData();
+      if (els.emojiPicker.classList.contains("hidden")) return;
+      renderEmojiCategories();
+      renderEmojiResults();
+      positionEmojiPicker(trigger);
+    } catch {
+      if (!els.emojiPicker.classList.contains("hidden")) els.emojiCount.textContent = "Emoji search is unavailable. Try opening the picker again.";
+      showToast("Emojis couldn’t load. Please try again.");
+    }
   }
 
   function renderReplyPreview() {
@@ -1213,7 +1251,7 @@
         if (state.reconnectTimer) clearTimeout(state.reconnectTimer);
         state.reconnectTimer = null;
         state.reconnectAttempts = 0;
-        void initChatBackend();
+        void reconnectAndFinishStartup();
         return;
       }
       const inviteCard = event.target.closest("[data-card-invite]");
@@ -1350,13 +1388,25 @@
     });
   }
 
-  async function boot() {
-    render();
-    bindEvents();
-    const connected = await initChatBackend();
-    if (!connected) {
+  async function finishStartup() {
+    if (state.startupComplete) {
+      if (state.user?.display_name) {
+        const activeRoom = state.rooms.find(room => String(room.id) === String(state.activeRoomId));
+        const roomToResume = activeRoom && (activeRoom.visibility !== "private" || activeRoom.isMember)
+          ? activeRoom
+          : state.rooms.find(room => room.slug === "global");
+        if (roomToResume) await setActiveRoom(roomToResume.id);
+      } else {
+        await renderNameSuggestions();
+        if (state.nameConflictMessage) {
+          els.nameError.textContent = state.nameConflictMessage;
+          state.nameConflictMessage = "";
+        }
+        openNameDialog("join", true);
+      }
       return;
-    } else if (state.user?.display_name) {
+    }
+    if (state.user?.display_name) {
       const sharedReference = parseGroupReference(window.location.href);
       if (sharedReference?.kind === "invite" || sharedReference?.kind === "room") {
         await openSharedGroupLink();
@@ -1371,11 +1421,23 @@
       }
       openNameDialog("join", true);
     }
-    setInterval(() => {
+    state.startupComplete = true;
+    if (!state.housekeepingTimer) state.housekeepingTimer = setInterval(() => {
       for (const [roomId, rows] of Object.entries(state.messages)) state.messages[roomId] = rows.filter(row => Date.now() - new Date(row.created_at).getTime() < messageRetentionMs(roomId));
       cleanupExpiredMediaUrls();
       if (!state.showInfo) renderMessages(false);
     }, 60_000);
+  }
+
+  async function reconnectAndFinishStartup() {
+    const connected = await initChatBackend();
+    if (connected) await finishStartup();
+  }
+
+  async function boot() {
+    render();
+    bindEvents();
+    await reconnectAndFinishStartup();
   }
 
   boot();
