@@ -31,9 +31,14 @@ if ($LASTEXITCODE -ne 0) { throw "Could not read the backend stack outputs." }
 $outputs = $outputsJson | ConvertFrom-Json
 $apiUrl = ($outputs | Where-Object OutputKey -eq "ChatApiUrl").OutputValue
 $eventsApiId = ($outputs | Where-Object OutputKey -eq "EventsApiId").OutputValue
+$eventsApiDnsJson = & aws appsync get-api --api-id $eventsApiId --query "api.dns" --output json --region $Region --profile $Profile
+if ($LASTEXITCODE -ne 0) { throw "Could not read the AppSync Events endpoint hostnames." }
+$eventsApiDns = $eventsApiDnsJson | ConvertFrom-Json
+$eventsApiHttpHost = $eventsApiDns.HTTP
+$eventsApiRealtimeHost = $eventsApiDns.REALTIME
 $restApiName = ($outputs | Where-Object OutputKey -eq "RestApiName").OutputValue
 $chatHandlerName = ($outputs | Where-Object OutputKey -eq "ChatHandlerName").OutputValue
-if (-not $apiUrl -or -not $eventsApiId -or -not $restApiName -or -not $chatHandlerName) { throw "The backend stack did not return the expected endpoints and monitoring identifiers." }
+if (-not $apiUrl -or -not $eventsApiId -or -not $eventsApiHttpHost -or -not $eventsApiRealtimeHost -or -not $restApiName -or -not $chatHandlerName) { throw "The backend stack did not return the expected endpoints and monitoring identifiers." }
 
 $operationsStackName = "usaanimeclub-operations-$Environment"
 & aws cloudformation deploy --stack-name $operationsStackName --template-file $operationsTemplatePath --parameter-overrides "Environment=$Environment" "ChatHandlerName=$chatHandlerName" "RestApiName=$restApiName" --region $Region --profile $Profile --no-fail-on-empty-changeset --tags Product=usaanimeclub Environment=$Environment
@@ -43,6 +48,10 @@ if ($LASTEXITCODE -ne 0) { throw "CloudWatch operations stack deployment failed.
 if ($LASTEXITCODE -ne 0) { throw "Could not set the $Environment chat API URL in Amplify." }
 & aws amplifygen3 var set USAA_EVENTS_API_ID $eventsApiId --app $appName --env $Environment --region $Region --profile $Profile
 if ($LASTEXITCODE -ne 0) { throw "Could not set the $Environment AppSync Events API ID in Amplify." }
+& aws amplifygen3 var set USAA_EVENTS_API_HTTP_HOST $eventsApiHttpHost --app $appName --env $Environment --region $Region --profile $Profile
+if ($LASTEXITCODE -ne 0) { throw "Could not set the $Environment AppSync HTTP endpoint host in Amplify." }
+& aws amplifygen3 var set USAA_EVENTS_API_REALTIME_HOST $eventsApiRealtimeHost --app $appName --env $Environment --region $Region --profile $Profile
+if ($LASTEXITCODE -ne 0) { throw "Could not set the $Environment AppSync realtime endpoint host in Amplify." }
 & aws amplifygen3 var set USAA_AWS_REGION $Region --app $appName --env $Environment --region $Region --profile $Profile
 if ($LASTEXITCODE -ne 0) { throw "Could not set the $Environment AWS region in Amplify." }
 & aws amplifygen3 var set USAA_ENVIRONMENT $Environment --app $appName --env $Environment --region $Region --profile $Profile
@@ -51,5 +60,7 @@ if ($LASTEXITCODE -ne 0) { throw "Could not set the $Environment build environme
 Write-Output "$Environment backend and Amplify variables are ready."
 Write-Output "Chat API: $apiUrl"
 Write-Output "AppSync Events API ID: $eventsApiId"
+Write-Output "AppSync Events HTTP host: $eventsApiHttpHost"
+Write-Output "AppSync Events realtime host: $eventsApiRealtimeHost"
 
 

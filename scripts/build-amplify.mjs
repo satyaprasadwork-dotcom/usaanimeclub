@@ -1,4 +1,4 @@
-import { copyFile, mkdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,10 +14,15 @@ for (const file of publicFiles.filter(file => file !== "config.js")) {
 
 const chatApiUrl = process.env.USAA_CHAT_API_URL?.trim() || "";
 const eventsApiId = process.env.USAA_EVENTS_API_ID?.trim() || "";
+const eventsApiHttpHost = process.env.USAA_EVENTS_API_HTTP_HOST?.trim() || "";
+const eventsApiRealtimeHost = process.env.USAA_EVENTS_API_REALTIME_HOST?.trim() || "";
 const region = process.env.USAA_AWS_REGION?.trim() || "ap-south-1";
 const environment = process.env.USAA_ENVIRONMENT?.trim().toLowerCase() || "";
 if (Boolean(chatApiUrl) !== Boolean(eventsApiId)) {
   throw new Error("Set both USAA_CHAT_API_URL and USAA_EVENTS_API_ID, or neither.");
+}
+if (Boolean(eventsApiHttpHost) !== Boolean(eventsApiRealtimeHost)) {
+  throw new Error("Set both AppSync endpoint host variables together.");
 }
 if (environment === "production" && (!chatApiUrl || !eventsApiId)) {
   throw new Error("Production builds require USAA_CHAT_API_URL and USAA_EVENTS_API_ID.");
@@ -26,8 +31,17 @@ if (environment === "production" && (!chatApiUrl || !eventsApiId)) {
 const localConfigPath = resolve(projectRoot, "config.js");
 const outputConfigPath = resolve(outputDirectory, "config.js");
 if (chatApiUrl && eventsApiId) {
-  const publicConfig = { chatApiUrl, eventsApiId, region };
-  await writeFile(outputConfigPath, `window.USAA_CONFIG = ${JSON.stringify(publicConfig)};\n`, "utf8");
+  let localConfig = "";
+  try { localConfig = await readFile(localConfigPath, "utf8"); } catch { /* a deployed build may omit the local config */ }
+  const localValue = key => new RegExp(key + ":\\s*" + '"([^"]+)"').exec(localConfig)?.[1] || "";
+  const sameApi = localValue("eventsApiId") === eventsApiId;
+  const httpHost = eventsApiHttpHost || (sameApi ? localValue("eventsApiHttpHost") : "");
+  const realtimeHost = eventsApiRealtimeHost || (sameApi ? localValue("eventsApiRealtimeHost") : "");
+  if (!httpHost || !realtimeHost) {
+    throw new Error("AppSync HTTP and realtime endpoint hostnames are required for this API ID.");
+  }
+  const publicConfig = { chatApiUrl, eventsApiId, eventsApiHttpHost: httpHost, eventsApiRealtimeHost: realtimeHost, region };
+  await writeFile(outputConfigPath, "window.USAA_CONFIG = " + JSON.stringify(publicConfig) + "\n", "utf8");
 } else {
   try {
     await copyFile(localConfigPath, outputConfigPath);
@@ -35,7 +49,7 @@ if (chatApiUrl && eventsApiId) {
     if (error?.code !== "ENOENT") throw error;
     await writeFile(
       outputConfigPath,
-      'window.USAA_CONFIG = { chatApiUrl: "", eventsApiId: "", region: "ap-south-1" };\n',
+      'window.USAA_CONFIG = { chatApiUrl: "", eventsApiId: "", eventsApiHttpHost: "", eventsApiRealtimeHost: "", region: "ap-south-1" };\n',
       "utf8"
     );
   }
