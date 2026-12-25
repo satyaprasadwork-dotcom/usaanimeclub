@@ -7,7 +7,10 @@
       "Properties": {
         "Name": "usaanimeclub/preview/session-signing-key",
         "Description": "HMAC signing key for anonymous USA Anime Club guest sessions",
-        "GenerateSecretString": { "PasswordLength": 64, "ExcludePunctuation": true }
+        "GenerateSecretString": {
+          "PasswordLength": 64,
+          "ExcludePunctuation": true
+        }
       }
     },
     "ModeratorSecret": {
@@ -15,7 +18,10 @@
       "Properties": {
         "Name": "usaanimeclub/preview/moderator-key",
         "Description": "Shared access key for the USA Anime Club moderator console",
-        "GenerateSecretString": { "PasswordLength": 64, "ExcludePunctuation": true }
+        "GenerateSecretString": {
+          "PasswordLength": 64,
+          "ExcludePunctuation": true
+        }
       }
     },
     "ChatTable": {
@@ -24,55 +30,125 @@
         "TableName": "usaanimeclub-preview-chat",
         "BillingMode": "PAY_PER_REQUEST",
         "AttributeDefinitions": [
-          { "AttributeName": "pk", "AttributeType": "S" },
-          { "AttributeName": "sk", "AttributeType": "S" },
-          { "AttributeName": "gsi1pk", "AttributeType": "S" },
-          { "AttributeName": "gsi1sk", "AttributeType": "S" },
-          { "AttributeName": "gsi2pk", "AttributeType": "S" },
-          { "AttributeName": "gsi2sk", "AttributeType": "S" },
-          { "AttributeName": "gsi3pk", "AttributeType": "S" },
-          { "AttributeName": "gsi3sk", "AttributeType": "S" }
+          {
+            "AttributeName": "pk",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "sk",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "gsi1pk",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "gsi1sk",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "gsi2pk",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "gsi2sk",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "gsi3pk",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "gsi3sk",
+            "AttributeType": "S"
+          }
         ],
         "KeySchema": [
-          { "AttributeName": "pk", "KeyType": "HASH" },
-          { "AttributeName": "sk", "KeyType": "RANGE" }
+          {
+            "AttributeName": "pk",
+            "KeyType": "HASH"
+          },
+          {
+            "AttributeName": "sk",
+            "KeyType": "RANGE"
+          }
         ],
         "GlobalSecondaryIndexes": [
           {
             "IndexName": "ByGroup",
             "KeySchema": [
-              { "AttributeName": "gsi1pk", "KeyType": "HASH" },
-              { "AttributeName": "gsi1sk", "KeyType": "RANGE" }
+              {
+                "AttributeName": "gsi1pk",
+                "KeyType": "HASH"
+              },
+              {
+                "AttributeName": "gsi1sk",
+                "KeyType": "RANGE"
+              }
             ],
-            "Projection": { "ProjectionType": "ALL" }
+            "Projection": {
+              "ProjectionType": "ALL"
+            }
           },
           {
             "IndexName": "ByMessage",
             "KeySchema": [
-              { "AttributeName": "gsi2pk", "KeyType": "HASH" },
-              { "AttributeName": "gsi2sk", "KeyType": "RANGE" }
+              {
+                "AttributeName": "gsi2pk",
+                "KeyType": "HASH"
+              },
+              {
+                "AttributeName": "gsi2sk",
+                "KeyType": "RANGE"
+              }
             ],
-            "Projection": { "ProjectionType": "ALL" }
+            "Projection": {
+              "ProjectionType": "ALL"
+            }
           },
           {
             "IndexName": "ByExpiry",
             "KeySchema": [
-              { "AttributeName": "gsi3pk", "KeyType": "HASH" },
-              { "AttributeName": "gsi3sk", "KeyType": "RANGE" }
+              {
+                "AttributeName": "gsi3pk",
+                "KeyType": "HASH"
+              },
+              {
+                "AttributeName": "gsi3sk",
+                "KeyType": "RANGE"
+              }
             ],
-            "Projection": { "ProjectionType": "ALL" }
+            "Projection": {
+              "ProjectionType": "ALL"
+            }
           }
         ],
-        "TimeToLiveSpecification": { "AttributeName": "expires_at", "Enabled": true },
-        "PointInTimeRecoverySpecification": { "PointInTimeRecoveryEnabled": false },
+        "TimeToLiveSpecification": {
+          "AttributeName": "expires_at",
+          "Enabled": true
+        },
+        "PointInTimeRecoverySpecification": {
+          "PointInTimeRecoveryEnabled": false
+        },
         "DeletionProtectionEnabled": true,
-        "Tags": [{ "Key": "Product", "Value": "usaanimeclub" }, { "Key": "Environment", "Value": "preview" }]
+        "Tags": [
+          {
+            "Key": "Product",
+            "Value": "usaanimeclub"
+          },
+          {
+            "Key": "Environment",
+            "Value": "preview"
+          }
+        ]
       }
     },
     "MediaBucket": {
       "Type": "AWS::S3::Bucket",
       "Properties": {
-        "BucketName": { "Fn::Sub": "usaanimeclub-preview-media-${AWS::AccountId}-${AWS::Region}" },
+        "BucketName": {
+          "Fn::Sub": "usaanimeclub-preview-media-${AWS::AccountId}-${AWS::Region}"
+        },
         "PublicAccessBlockConfiguration": {
           "BlockPublicAcls": true,
           "IgnorePublicAcls": true,
@@ -81,20 +157,43 @@
         },
         "BucketEncryption": {
           "ServerSideEncryptionConfiguration": [
-            { "ServerSideEncryptionByDefault": { "SSEAlgorithm": "AES256" } }
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
           ]
         },
         "CorsConfiguration": {
           "CorsRules": [
             {
-              "AllowedHeaders": ["content-type", "x-amz-server-side-encryption"],
-              "AllowedMethods": ["GET", "HEAD", "POST", "PUT"],
-              "AllowedOrigins": ["*"],
+              "AllowedHeaders": [
+                "content-type",
+                "x-amz-server-side-encryption"
+              ],
+              "AllowedMethods": [
+                "GET",
+                "HEAD",
+                "POST",
+                "PUT"
+              ],
+              "AllowedOrigins": [
+                "*"
+              ],
               "MaxAge": 300
             }
           ]
         },
-        "Tags": [{ "Key": "Product", "Value": "usaanimeclub" }, { "Key": "Environment", "Value": "preview" }]
+        "Tags": [
+          {
+            "Key": "Product",
+            "Value": "usaanimeclub"
+          },
+          {
+            "Key": "Environment",
+            "Value": "preview"
+          }
+        ]
       }
     },
     "ChatRole": {
@@ -103,10 +202,18 @@
         "AssumeRolePolicyDocument": {
           "Version": "2012-10-17",
           "Statement": [
-            { "Effect": "Allow", "Principal": { "Service": "lambda.amazonaws.com" }, "Action": "sts:AssumeRole" }
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
           ]
         },
-        "ManagedPolicyArns": ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"],
+        "ManagedPolicyArns": [
+          "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+        ],
         "Policies": [
           {
             "PolicyName": "chat-data-and-media",
@@ -116,23 +223,49 @@
                 {
                   "Effect": "Allow",
                   "Action": [
-                    "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem",
-                    "dynamodb:DeleteItem", "dynamodb:Query", "dynamodb:TransactWriteItems"
+                    "dynamodb:GetItem",
+                    "dynamodb:PutItem",
+                    "dynamodb:UpdateItem",
+                    "dynamodb:DeleteItem",
+                    "dynamodb:Query",
+                    "dynamodb:TransactWriteItems"
                   ],
                   "Resource": [
-                    { "Fn::GetAtt": ["ChatTable", "Arn"] },
-                    { "Fn::Sub": "${ChatTable.Arn}/index/*" }
+                    {
+                      "Fn::GetAtt": [
+                        "ChatTable",
+                        "Arn"
+                      ]
+                    },
+                    {
+                      "Fn::Sub": "${ChatTable.Arn}/index/*"
+                    }
                   ]
                 },
                 {
                   "Effect": "Allow",
-                  "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
-                  "Resource": { "Fn::Sub": "${MediaBucket.Arn}/*" }
+                  "Action": [
+                    "s3:PutObject",
+                    "s3:GetObject",
+                    "s3:DeleteObject"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "${MediaBucket.Arn}/*"
+                  }
                 },
                 {
                   "Effect": "Allow",
-                  "Action": ["secretsmanager:GetSecretValue"],
-                    "Resource": [{ "Ref": "SessionSecret" }, { "Ref": "ModeratorSecret" }]
+                  "Action": [
+                    "secretsmanager:GetSecretValue"
+                  ],
+                  "Resource": [
+                    {
+                      "Ref": "SessionSecret"
+                    },
+                    {
+                      "Ref": "ModeratorSecret"
+                    }
+                  ]
                 }
               ]
             }
@@ -146,25 +279,49 @@
         "Name": "usaanimeclub-preview-events",
         "EventConfig": {
           "AuthProviders": [
-            { "AuthType": "AWS_IAM" },
+            {
+              "AuthType": "AWS_IAM"
+            },
             {
               "AuthType": "AWS_LAMBDA",
               "LambdaAuthorizerConfig": {
-                "AuthorizerUri": { "Fn::GetAtt": ["EventAuthorizer", "Arn"] },
+                "AuthorizerUri": {
+                  "Fn::GetAtt": [
+                    "EventAuthorizer",
+                    "Arn"
+                  ]
+                },
                 "AuthorizerResultTtlInSeconds": 0
               }
             }
           ],
-          "ConnectionAuthModes": [{ "AuthType": "AWS_LAMBDA" }],
-          "DefaultPublishAuthModes": [{ "AuthType": "AWS_IAM" }],
-          "DefaultSubscribeAuthModes": [{ "AuthType": "AWS_LAMBDA" }]
+          "ConnectionAuthModes": [
+            {
+              "AuthType": "AWS_LAMBDA"
+            }
+          ],
+          "DefaultPublishAuthModes": [
+            {
+              "AuthType": "AWS_IAM"
+            }
+          ],
+          "DefaultSubscribeAuthModes": [
+            {
+              "AuthType": "AWS_LAMBDA"
+            }
+          ]
         }
       }
     },
     "ChatNamespace": {
       "Type": "AWS::AppSync::ChannelNamespace",
       "Properties": {
-        "ApiId": { "Fn::GetAtt": ["EventsApi", "ApiId"] },
+        "ApiId": {
+          "Fn::GetAtt": [
+            "EventsApi",
+            "ApiId"
+          ]
+        },
         "Name": "chat"
       }
     },
@@ -175,18 +332,33 @@
         "Description": "Validates guest sessions and private room membership for AppSync Events",
         "Runtime": "python3.12",
         "Handler": "authorizer.lambda_handler",
-        "Role": { "Fn::GetAtt": ["ChatRole", "Arn"] },
+        "Role": {
+          "Fn::GetAtt": [
+            "ChatRole",
+            "Arn"
+          ]
+        },
         "Timeout": 10,
         "MemorySize": 256,
         "Environment": {
           "Variables": {
-            "CHAT_TABLE": { "Ref": "ChatTable" },
-            "SESSION_SECRET_ARN": { "Ref": "SessionSecret" }
+            "CHAT_TABLE": {
+              "Ref": "ChatTable"
+            },
+            "SESSION_SECRET_ARN": {
+              "Ref": "SessionSecret"
+            }
           }
         },
-        "Code": { "ZipFile": "__AUTH_SOURCE__" }
+        "Code": {
+          "ZipFile": "__AUTH_SOURCE__"
+        }
       },
-      "DependsOn": ["ChatRole", "ChatTable", "SessionSecret"]
+      "DependsOn": [
+        "ChatRole",
+        "ChatTable",
+        "SessionSecret"
+      ]
     },
     "ChatHandler": {
       "Type": "AWS::Lambda::Function",
@@ -195,27 +367,56 @@
         "Description": "Guest sessions, rooms, messages, media, moderation, and AppSync event authorization",
         "Runtime": "python3.12",
         "Handler": "handler.lambda_handler",
-        "Role": { "Fn::GetAtt": ["ChatRole", "Arn"] },
+        "Role": {
+          "Fn::GetAtt": [
+            "ChatRole",
+            "Arn"
+          ]
+        },
         "Timeout": 20,
         "MemorySize": 512,
         "Environment": {
           "Variables": {
-            "CHAT_TABLE": { "Ref": "ChatTable" },
-            "MEDIA_BUCKET": { "Ref": "MediaBucket" },
-            "SESSION_SECRET_ARN": { "Ref": "SessionSecret" },
-            "MODERATOR_SECRET_ARN": { "Ref": "ModeratorSecret" },
-            "EVENTS_API_ID": { "Fn::GetAtt": ["EventsApi", "ApiId"] }
+            "CHAT_TABLE": {
+              "Ref": "ChatTable"
+            },
+            "MEDIA_BUCKET": {
+              "Ref": "MediaBucket"
+            },
+            "SESSION_SECRET_ARN": {
+              "Ref": "SessionSecret"
+            },
+            "MODERATOR_SECRET_ARN": {
+              "Ref": "ModeratorSecret"
+            },
+            "EVENTS_API_ID": {
+              "Fn::GetAtt": [
+                "EventsApi",
+                "ApiId"
+              ]
+            }
           }
         },
-        "Code": { "ZipFile": "__HANDLER_SOURCE__" }
+        "Code": {
+          "ZipFile": "__HANDLER_SOURCE__"
+        }
       },
-      "DependsOn": ["ChatRole", "ChatTable", "MediaBucket", "SessionSecret", "ModeratorSecret", "EventsApi"]
+      "DependsOn": [
+        "ChatRole",
+        "ChatTable",
+        "MediaBucket",
+        "SessionSecret",
+        "ModeratorSecret",
+        "EventsApi"
+      ]
     },
     "EventAuthInvokePermission": {
       "Type": "AWS::Lambda::Permission",
       "Properties": {
         "Action": "lambda:InvokeFunction",
-        "FunctionName": { "Ref": "EventAuthorizer" },
+        "FunctionName": {
+          "Ref": "EventAuthorizer"
+        },
         "Principal": "appsync.amazonaws.com",
         "SourceArn": {
           "Fn::Sub": "arn:${AWS::Partition}:appsync:${AWS::Region}:${AWS::AccountId}:apis/${EventsApi}"
@@ -226,13 +427,19 @@
       "Type": "AWS::IAM::Policy",
       "Properties": {
         "PolicyName": "usaanimeclub-preview-appsync-publish",
-        "Roles": [{ "Ref": "ChatRole" }],
+        "Roles": [
+          {
+            "Ref": "ChatRole"
+          }
+        ],
         "PolicyDocument": {
           "Version": "2012-10-17",
           "Statement": [
             {
               "Effect": "Allow",
-              "Action": ["appsync:EventPublish"],
+              "Action": [
+                "appsync:EventPublish"
+              ],
               "Resource": {
                 "Fn::Sub": "arn:${AWS::Partition}:appsync:${AWS::Region}:${AWS::AccountId}:apis/${EventsApi}"
               }
@@ -245,59 +452,80 @@
       "Type": "AWS::ApiGateway::RestApi",
       "Properties": {
         "Name": "usaanimeclub-preview-chat-rest",
-        "EndpointConfiguration": { "Types": ["REGIONAL"] },
+        "EndpointConfiguration": {
+          "Types": [
+            "REGIONAL"
+          ]
+        },
         "MinimumCompressionSize": 1024
       }
     },
     "RestProxyResource": {
       "Type": "AWS::ApiGateway::Resource",
       "Properties": {
-        "RestApiId": { "Ref": "RestApi" },
-        "ParentId": { "Fn::GetAtt": ["RestApi", "RootResourceId"] },
+        "RestApiId": {
+          "Ref": "RestApi"
+        },
+        "ParentId": {
+          "Fn::GetAtt": [
+            "RestApi",
+            "RootResourceId"
+          ]
+        },
         "PathPart": "{proxy+}"
       }
     },
     "RestProxyMethod": {
       "Type": "AWS::ApiGateway::Method",
       "Properties": {
-        "RestApiId": { "Ref": "RestApi" },
-        "ResourceId": { "Ref": "RestProxyResource" },
+        "RestApiId": {
+          "Ref": "RestApi"
+        },
+        "ResourceId": {
+          "Ref": "RestProxyResource"
+        },
         "HttpMethod": "ANY",
         "AuthorizationType": "NONE",
         "Integration": {
           "Type": "AWS_PROXY",
           "IntegrationHttpMethod": "POST",
-          "Uri": { "Fn::Sub": "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ChatHandler.Arn}/invocations" }
+          "Uri": {
+            "Fn::Sub": "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ChatHandler.Arn}/invocations"
+          }
         }
-      }
-    },
-    "RestDeployment": {
-      "Type": "AWS::ApiGateway::Deployment",
-      "DependsOn": ["RestProxyMethod"],
-      "Properties": {
-        "RestApiId": { "Ref": "RestApi" },
-        "Description": "Initial USA Anime Club chat API deployment"
       }
     },
     "RestStage": {
       "Type": "AWS::ApiGateway::Stage",
       "Properties": {
-        "RestApiId": { "Ref": "RestApi" },
-        "DeploymentId": { "Ref": "RestDeployment" },
+        "RestApiId": {
+          "Ref": "RestApi"
+        },
+        "DeploymentId": {
+          "Ref": "RestDeploymentWithCors"
+        },
         "StageName": "prod",
-        "MethodSettings": [{
-          "ResourcePath": "/*", "HttpMethod": "*",
-          "ThrottlingRateLimit": 100, "ThrottlingBurstLimit": 200
-        }]
+        "MethodSettings": [
+          {
+            "ResourcePath": "/*",
+            "HttpMethod": "*",
+            "ThrottlingRateLimit": 100,
+            "ThrottlingBurstLimit": 200
+          }
+        ]
       }
     },
     "RestInvokePermission": {
       "Type": "AWS::Lambda::Permission",
       "Properties": {
         "Action": "lambda:InvokeFunction",
-        "FunctionName": { "Ref": "ChatHandler" },
+        "FunctionName": {
+          "Ref": "ChatHandler"
+        },
         "Principal": "apigateway.amazonaws.com",
-        "SourceArn": { "Fn::Sub": "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*/*/*" }
+        "SourceArn": {
+          "Fn::Sub": "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*/*/*"
+        }
       }
     },
     "ApiWebAcl": {
@@ -306,23 +534,62 @@
         "Name": "usaanimeclub-preview-api-rate-limit",
         "Description": "Rate limit API requests by source IP over five minutes",
         "Scope": "REGIONAL",
-        "DefaultAction": { "Allow": {} },
-        "Rules": [{
-          "Name": "PerIpRateLimit", "Priority": 0,
-          "Statement": { "RateBasedStatement": { "Limit": 10000, "AggregateKeyType": "IP", "EvaluationWindowSec": 300 } },
-          "Action": { "Block": {} },
-          "VisibilityConfig": { "CloudWatchMetricsEnabled": true, "MetricName": "UsaaApiPerIpRateLimit", "SampledRequestsEnabled": true }
-        }],
-        "VisibilityConfig": { "CloudWatchMetricsEnabled": true, "MetricName": "UsaaChatApiWebAcl", "SampledRequestsEnabled": true },
-        "Tags": [{ "Key": "Product", "Value": "usaanimeclub" }, { "Key": "Environment", "Value": "preview" }]
+        "DefaultAction": {
+          "Allow": {}
+        },
+        "Rules": [
+          {
+            "Name": "PerIpRateLimit",
+            "Priority": 0,
+            "Statement": {
+              "RateBasedStatement": {
+                "Limit": 10000,
+                "AggregateKeyType": "IP",
+                "EvaluationWindowSec": 300
+              }
+            },
+            "Action": {
+              "Block": {}
+            },
+            "VisibilityConfig": {
+              "CloudWatchMetricsEnabled": true,
+              "MetricName": "UsaaApiPerIpRateLimit",
+              "SampledRequestsEnabled": true
+            }
+          }
+        ],
+        "VisibilityConfig": {
+          "CloudWatchMetricsEnabled": true,
+          "MetricName": "UsaaChatApiWebAcl",
+          "SampledRequestsEnabled": true
+        },
+        "Tags": [
+          {
+            "Key": "Product",
+            "Value": "usaanimeclub"
+          },
+          {
+            "Key": "Environment",
+            "Value": "preview"
+          }
+        ]
       }
     },
     "ApiWebAclAssociation": {
       "Type": "AWS::WAFv2::WebACLAssociation",
-      "DependsOn": ["RestStage"],
+      "DependsOn": [
+        "RestStage"
+      ],
       "Properties": {
-        "WebACLArn": { "Fn::GetAtt": ["ApiWebAcl", "Arn"] },
-        "ResourceArn": { "Fn::Sub": "arn:${AWS::Partition}:apigateway:${AWS::Region}::/restapis/${RestApi}/stages/prod" }
+        "WebACLArn": {
+          "Fn::GetAtt": [
+            "ApiWebAcl",
+            "Arn"
+          ]
+        },
+        "ResourceArn": {
+          "Fn::Sub": "arn:${AWS::Partition}:apigateway:${AWS::Region}::/restapis/${RestApi}/stages/prod"
+        }
       }
     },
     "ExpirySweep": {
@@ -332,31 +599,114 @@
         "Description": "Deletes expired chat messages and associated media at least once per minute",
         "ScheduleExpression": "rate(1 minute)",
         "State": "ENABLED",
-        "Targets": [{ "Arn": { "Fn::GetAtt": ["ChatHandler", "Arn"] }, "Id": "ChatExpirySweep" }]
+        "Targets": [
+          {
+            "Arn": {
+              "Fn::GetAtt": [
+                "ChatHandler",
+                "Arn"
+              ]
+            },
+            "Id": "ChatExpirySweep"
+          }
+        ]
       }
     },
     "SweepInvokePermission": {
       "Type": "AWS::Lambda::Permission",
       "Properties": {
         "Action": "lambda:InvokeFunction",
-        "FunctionName": { "Ref": "ChatHandler" },
+        "FunctionName": {
+          "Ref": "ChatHandler"
+        },
         "Principal": "events.amazonaws.com",
-        "SourceArn": { "Fn::GetAtt": ["ExpirySweep", "Arn"] }
+        "SourceArn": {
+          "Fn::GetAtt": [
+            "ExpirySweep",
+            "Arn"
+          ]
+        }
+      }
+    },
+    "RestOptionsMethod": {
+      "Type": "AWS::ApiGateway::Method",
+      "Properties": {
+        "RestApiId": {
+          "Ref": "RestApi"
+        },
+        "ResourceId": {
+          "Ref": "RestProxyResource"
+        },
+        "HttpMethod": "OPTIONS",
+        "AuthorizationType": "NONE",
+        "Integration": {
+          "Type": "MOCK",
+          "RequestTemplates": {
+            "application/json": "{\"statusCode\":204}"
+          },
+          "IntegrationResponses": [
+            {
+              "StatusCode": "204",
+              "ResponseParameters": {
+                "method.response.header.Access-Control-Allow-Headers": "'authorization,content-type,x-moderator-key'",
+                "method.response.header.Access-Control-Allow-Methods": "'GET,POST,PUT,DELETE,OPTIONS'",
+                "method.response.header.Access-Control-Allow-Origin": "' * '",
+                "method.response.header.Access-Control-Max-Age": "'600'"
+              },
+              "ResponseTemplates": {
+                "application/json": ""
+              }
+            }
+          ]
+        },
+        "MethodResponses": [
+          {
+            "StatusCode": "204",
+            "ResponseParameters": {
+              "method.response.header.Access-Control-Allow-Headers": true,
+              "method.response.header.Access-Control-Allow-Methods": true,
+              "method.response.header.Access-Control-Allow-Origin": true,
+              "method.response.header.Access-Control-Max-Age": true
+            }
+          }
+        ]
+      }
+    },
+    "RestDeploymentWithCors": {
+      "Type": "AWS::ApiGateway::Deployment",
+      "DependsOn": [
+        "RestProxyMethod",
+        "RestOptionsMethod"
+      ],
+      "Properties": {
+        "RestApiId": {
+          "Ref": "RestApi"
+        },
+        "Description": "USA Anime Club REST deployment with CORS preflight"
       }
     }
   },
   "Outputs": {
     "ChatApiUrl": {
       "Description": "WAF-protected public chat API endpoint",
-      "Value": { "Fn::Sub": "https://${RestApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/prod" }
+      "Value": {
+        "Fn::Sub": "https://${RestApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/prod"
+      }
     },
     "EventsApiId": {
       "Description": "AppSync Events API ID",
-      "Value": { "Fn::GetAtt": ["EventsApi", "ApiId"] }
+      "Value": {
+        "Fn::GetAtt": [
+          "EventsApi",
+          "ApiId"
+        ]
+      }
     },
     "MediaBucketName": {
       "Description": "Private room attachment bucket",
-      "Value": { "Ref": "MediaBucket" }
+      "Value": {
+        "Ref": "MediaBucket"
+      }
     },
     "RestApiName": {
       "Description": "Chat REST API name for monitoring",
@@ -364,9 +714,9 @@
     },
     "ChatHandlerName": {
       "Description": "Chat Lambda name for monitoring",
-      "Value": { "Ref": "ChatHandler" }
+      "Value": {
+        "Ref": "ChatHandler"
+      }
     }
   }
 }
-
-
