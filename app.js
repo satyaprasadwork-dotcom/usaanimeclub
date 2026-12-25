@@ -1163,7 +1163,11 @@
     state.emojiShown = shown.length;
     state.emojiHasMore = scanned < source.length;
     els.emojiGrid.innerHTML = shown.map(item => `<button class="emoji-choice" type="button" data-emoji="${escapeHtml(item[0])}" aria-label="${escapeHtml(item[1])}" title="${escapeHtml(item[1])}">${escapeHtml(item[0])}</button>`).join("");
-    els.emojiCount.textContent = shown.length ? `Showing ${shown.length} supported emojis` : "No supported emojis match that search.";
+    els.emojiCount.textContent = shown.length
+      ? `Showing ${shown.length} supported emojis`
+      : state.emojiCategory === "Recent" && !query
+        ? source.length ? "No recently used supported emojis are available on this device." : "Use an emoji once and it will appear here."
+        : "No supported emojis match that search.";
   }
 
   function loadEmojiData() {
@@ -1249,7 +1253,9 @@
   function bindEvents() {
     document.addEventListener("keydown", trapModalFocus);
     document.body.addEventListener("click", event => {
-      if (!event.target.closest("#emojiPicker") && !event.target.closest("#emojiButton") && !event.target.closest("[data-open-reactions]")) {
+      const clickPath = event.composedPath?.() || [];
+      const clickedInsidePicker = clickPath.includes(els.emojiPicker) || Boolean(event.target.closest("#emojiPicker"));
+      if (!clickedInsidePicker && !event.target.closest("#emojiButton") && !event.target.closest("[data-open-reactions]")) {
         els.emojiPicker.classList.add("hidden");
         state.reactionTarget = null;
       }
@@ -1315,7 +1321,11 @@
       const button = event.target.closest("[data-emoji-category]");
       if (!button) return;
       state.emojiCategory = button.dataset.emojiCategory;
-      renderEmojiCategories();
+      els.emojiCategories.querySelectorAll("[data-emoji-category]").forEach(categoryButton => {
+        const isActive = categoryButton === button;
+        categoryButton.classList.toggle("is-active", isActive);
+        categoryButton.setAttribute("aria-pressed", String(isActive));
+      });
       renderEmojiResults();
     });
     els.emojiGrid.addEventListener("scroll", () => {
