@@ -35,6 +35,7 @@
     emojiCaretEnd: 0,
     groupFilter: "All",
     nameChoices: [],
+    nameModalMode: "join",
     nameConflictMessage: "",
     nameSuggestionRequest: 0,
     roomInvites: {},
@@ -58,7 +59,7 @@
     roomList: $("#roomList"), messages: $("#messages"), roomTitle: $("#roomTitle"), roomDescription: $("#roomDescription"), roomEmoji: $("#roomEmoji"),
     roomEyebrow: $("#roomEyebrow"), crumbRoom: $("#crumbRoom"), roomPrivacy: $("#roomPrivacy"), heroOnline: $("#heroOnline"), topOnline: $("#topOnline"), expireNote: $("#expireNote"),
     suggestedRooms: $("#suggestedRooms"), roomGrid: $("#roomGrid"), chatView: $("#chatView"), directoryView: $("#directoryView"), messageInput: $("#messageInput"), charCount: $("#charCount"),
-    nameModal: $("#nameModal"), nameSuggestions: $("#nameSuggestions"), nameInput: $("#nameInput"), nameError: $("#nameError"), toast: $("#toast"),
+    nameModal: $("#nameModal"), nameSuggestions: $("#nameSuggestions"), nameInput: $("#nameInput"), nameError: $("#nameError"), cancelName: $("#cancelName"), nameSubmit: $("#nameSubmit"), nameTitle: $("#nameTitle"), namePrompt: $("#namePrompt"), toast: $("#toast"),
     createModal: $("#createModal"), inviteModal: $("#inviteModal"), sidebar: $("#sidebar"), mobileScrim: $("#mobileScrim"),
     attachInput: $("#attachInput"), gifInput: $("#gifInput"), attachmentPreview: $("#attachmentPreview"), attachmentThumb: $("#attachmentThumb"), attachmentLabel: $("#attachmentLabel"),
     replyPreview: $("#replyPreview"), replyPreviewText: $("#replyPreviewText"), emojiPicker: $("#emojiPicker"), emojiSearch: $("#emojiSearch"), emojiCategories: $("#emojiCategories"), emojiGrid: $("#emojiGrid"), emojiCount: $("#emojiCount")
@@ -124,9 +125,14 @@
   function trapModalFocus(event) {
     const modal = document.querySelector(".modal-backdrop:not(.hidden)");
     if (!modal) return;
-    if (event.key === "Escape" && modal.id !== "nameModal") {
+    if (event.key === "Escape") {
+      if (modal.id === "nameModal" && !state.user?.display_name) {
+        event.preventDefault();
+        return;
+      }
       event.preventDefault();
-      closeModal(modal);
+      if (modal.id === "nameModal") cancelNameDialog();
+      else closeModal(modal);
       return;
     }
     if (event.key !== "Tab") return;
@@ -174,9 +180,9 @@
     }
     return [...names];
   }
-  async function renderNameSuggestions() {
+  async function renderNameSuggestions(preserveCurrentName = false) {
     if (!state.chat) return;
-    els.nameInput.value = "";
+    if (!preserveCurrentName) els.nameInput.value = "";
     const requestId = ++state.nameSuggestionRequest;
     state.nameChoices = localNameSuggestions();
     paintNameSuggestions();
@@ -191,6 +197,27 @@
       return;
     }
     els.nameError.textContent = "Server suggestions are unavailable. You can use these names or enter your own.";
+  }
+  function setNameDialogMode(mode = "join") {
+    const editing = mode === "edit" && Boolean(state.user?.display_name);
+    state.nameModalMode = editing ? "edit" : "join";
+    els.cancelName.classList.toggle("hidden", !editing);
+    els.nameSubmit.textContent = editing ? "Save name" : "Join chat";
+    els.nameTitle.textContent = editing ? "Change your chat name" : "Choose a chat name";
+    els.namePrompt.textContent = editing ? "Update your name, or cancel to keep the current one." : "Pick a suggestion or use a name of your own.";
+    els.nameInput.value = editing ? state.user.display_name : "";
+    return editing;
+  }
+  function openNameDialog(mode = "join", suggestionsReady = false) {
+    const editing = setNameDialogMode(mode);
+    if (!suggestionsReady) void renderNameSuggestions(editing);
+    openModal(els.nameModal, "#nameInput");
+  }
+  function cancelNameDialog() {
+    if (!state.user?.display_name) return;
+    state.nameSuggestionRequest += 1;
+    setNameDialogMode("join");
+    closeModal(els.nameModal);
   }
   function setUser(name, id) {
     state.user = { id, display_name: name, color: palettes[Math.abs(hash(name)) % palettes.length] };
@@ -420,6 +447,7 @@
   }
 
   async function setActiveRoom(roomId) {
+    if (!state.user?.display_name) { openNameDialog("join"); return; }
     const room = state.rooms.find(item => String(item.id) === String(roomId));
     if (!room) return;
     if (room.visibility === "private" && !room.isMember) {
@@ -508,10 +536,13 @@
         session = await createGuestSession();
         await loadSessionData(session);
       }
-      enableChatControls();
       if (state.user.display_name) {
+        enableChatControls();
         setUser(state.user.display_name, session.user.id);
+        setNameDialogMode("join");
         closeModal(els.nameModal);
+      } else {
+        disableChatControls();
       }
       state.reconnectAttempts = 0;
       return true;
@@ -800,6 +831,11 @@
       els.nameError.textContent = "Use 3–24 letters, numbers, spaces, _ or -.";
       return false;
     }
+    if (state.nameModalMode === "edit" && clean === state.user?.display_name) {
+      cancelNameDialog();
+      showToast("Your chat name is unchanged.");
+      return true;
+    }
     els.nameError.textContent = "";
     if (!state.chat || !state.user?.id) { els.nameError.textContent = "Chat is temporarily unavailable. Please try again shortly."; return false; }
     const { data, error } = await state.chat.rpc("claim_display_name", { p_display_name: clean });
@@ -809,6 +845,8 @@
       return false;
     }
     setUser(clean, state.user.id);
+    enableChatControls();
+    setNameDialogMode("join");
     closeModal(els.nameModal);
     showToast(`Welcome in, ${clean} ✦`);
     const sharedReference = parseGroupReference(window.location.href);
@@ -825,6 +863,7 @@
     const text = body.trim();
     const file = state.pendingFile;
     if ((!text && !file) || !state.user) return false;
+    if (!state.user.display_name) { openNameDialog("join"); showToast("Choose a chat name before sending a message."); return false; }
     if (!state.chat) { showToast("Chat is temporarily offline. Try again shortly."); return false; }
     const mediaType = file ? attachmentMimeType(file) : "";
     const mediaKind = mediaType === "image/gif" ? "gif" : file ? "image" : null;
@@ -875,6 +914,7 @@
   }
 
   async function createRoom() {
+    if (!state.user?.display_name) { openNameDialog("join"); return; }
     const name = $("#createRoomName").value.trim();
     const visibility = $("#createRoomVisibility").value;
     if (!state.chat) { showToast("Groups are temporarily unavailable. Please try again shortly."); return; }
@@ -915,6 +955,7 @@
   }
 
   async function joinByInvite(value) {
+    if (!state.user?.display_name) { openNameDialog("join"); return; }
     const reference = parseGroupReference(value);
     if (!reference) return;
     $("#inviteError").textContent = "";
@@ -1203,6 +1244,8 @@
     els.nameSuggestions.addEventListener("click", event => { const pick = event.target.closest("[data-name]"); if (!pick) return; els.nameInput.value = pick.dataset.name; document.querySelectorAll(".name-pick").forEach(button => button.classList.toggle("selected", button === pick)); });
     $("#refreshNames").addEventListener("click", renderNameSuggestions);
     $("#nameForm").addEventListener("submit", event => { event.preventDefault(); claimName(els.nameInput.value || state.nameChoices[0]); });
+    els.cancelName.addEventListener("click", cancelNameDialog);
+    els.nameModal.addEventListener("click", event => { if (event.target === els.nameModal && state.user?.display_name) cancelNameDialog(); });
     $("#nameInput").addEventListener("input", () => { els.nameError.textContent = ""; document.querySelectorAll(".name-pick").forEach(button => button.classList.remove("selected")); });
     $("#messageForm").addEventListener("submit", async event => {
       event.preventDefault();
@@ -1295,7 +1338,7 @@
       window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
       await copyText(url.toString(), room.visibility === "private" ? "Private group link copied ✦" : "Group link copied ✦");
     });
-    $("#profileButton").addEventListener("click", () => { renderNameSuggestions(); openModal(els.nameModal, "#nameInput"); });
+    $("#profileButton").addEventListener("click", () => openNameDialog("edit"));
     $("#inviteForm").addEventListener("submit", event => { event.preventDefault(); joinByInvite($("#inviteInput").value); });
     $("#mobileMenu").addEventListener("click", () => { els.sidebar.classList.add("is-open"); els.mobileScrim.classList.add("is-open"); });
     els.mobileScrim.addEventListener("click", closeSidebar);
@@ -1326,7 +1369,7 @@
         els.nameError.textContent = state.nameConflictMessage;
         state.nameConflictMessage = "";
       }
-      openModal(els.nameModal, "#nameInput");
+      openNameDialog("join", true);
     }
     setInterval(() => {
       for (const [roomId, rows] of Object.entries(state.messages)) state.messages[roomId] = rows.filter(row => Date.now() - new Date(row.created_at).getTime() < messageRetentionMs(roomId));

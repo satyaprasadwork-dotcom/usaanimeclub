@@ -266,7 +266,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .name-form input, .invite-form input, .create-form input, .create-form select { min-height: 45px; padding: 0 13px; }
 .name-form input:focus, .invite-form input:focus, .create-form input:focus, .create-form textarea:focus, .create-form select:focus { border-color: #b7a5ec; outline: 0; box-shadow: 0 0 0 4px rgba(112,82,219,.09); }
 .name-form input::placeholder, .invite-form input::placeholder, .create-form input::placeholder, .create-form textarea::placeholder { color: #aaa4ad; }
-.name-form .primary-button, .invite-form .primary-button { min-height: 45px; padding: 0 16px; border-radius: 10px 10px 10px 3px; }
+.name-form .primary-button, .name-form .secondary-button, .invite-form .primary-button { min-height: 45px; padding: 0 16px; border-radius: 10px 10px 10px 3px; }
 .privacy-hint { margin-top: 24px; color: #97919c; font-size: 10px; text-align: center; }
 .name-error { min-height: 0; margin-top: 8px; color: #a44137; font-size: 11px; line-height: 1.45; }
 .name-error:not(:empty) { padding: 7px 10px; border: 1px solid #f0d4cf; border-radius: 8px; background: #fff3f1; }
@@ -409,7 +409,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   .room-grid { grid-template-columns: 1fr; }
   .room-card p { min-height: 0; }
   .name-form, .invite-form { flex-direction: column; }
-  .name-form .primary-button, .invite-form .primary-button { width: 100%; }
+  .name-form .primary-button, .name-form .secondary-button, .invite-form .primary-button { width: 100%; }
   .modal-content { padding: 31px 23px 24px; }
   .modal h2 { font-size: 28px; }
   .privacy-hint { margin-top: 19px; }
