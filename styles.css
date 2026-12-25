@@ -1280,3 +1280,16 @@ body::before {
   .guides-nav-link,
   .guides-nav-link span { transition: none; }
 }
+
+/* Guide cards: three across on wide screens */
+.guide-more-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.guide-more-card { min-height: 190px; }
+.guide-more-card strong { font-size: clamp(18px, 1.8vw, 21px); }
+@media (max-width: 900px) {
+  .guide-more-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .guide-more-grid { grid-template-columns: 1fr; }
+}
