@@ -1055,24 +1055,23 @@ body::before {
   font-weight: 800;
 }
 .footer-atlas-link-group a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 37px;
-  padding: 7px 13px;
-  border: 1px solid rgba(255,255,255,.16);
-  border-radius: 999px;
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   color: #e1d8ee !important;
-  background: rgba(255,255,255,.035);
-  font-size: 11px;
-  font-weight: 650;
-  line-height: 1.35;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
   text-decoration: none;
-  transition: border-color .16s ease, color .16s ease, background-color .16s ease;
+  transition: color .16s ease;
 }
 .footer-atlas-link-group a:hover {
-  border-color: rgba(201,245,81,.55);
-  color: #fff !important;
-  background: rgba(255,255,255,.075);
+  color: var(--citrus) !important;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .footer-atlas-main .footer-globe-stage {
   min-height: 230px;
