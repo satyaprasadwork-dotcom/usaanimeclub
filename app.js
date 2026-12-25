@@ -52,6 +52,32 @@
   function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]); }
   function formatTime(value) { return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(value)); }
   function currentRoom() { return state.rooms.find(room => String(room.id) === String(state.activeRoomId)) || null; }
+
+  function syncRoomUrl(room) {
+    const url = new URL(window.location.href);
+    const routeKeys = ["room", "group", "group_id", "invite", "invite_code", "code"];
+    routeKeys.forEach(key => url.searchParams.delete(key));
+
+    const hashParams = new URLSearchParams(url.hash.replace(/^#\??/, ""));
+    routeKeys.forEach(key => hashParams.delete(key));
+    if (url.hash.startsWith("#?") || url.hash.includes("=")) {
+      const hashQuery = hashParams.toString();
+      url.hash = hashQuery ? `?${hashQuery}` : "";
+    }
+
+    if (!room.isMain && room.slug !== "global" && String(room.id) !== "global") {
+      if (room.visibility === "public") {
+        url.searchParams.set("room", String(room.id));
+      } else {
+        const invite = state.roomInvites[room.id];
+        if (invite) url.searchParams.set("invite", invite);
+      }
+    }
+
+    const next = `${url.pathname}${url.search}${url.hash}`;
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (next !== current) window.history.replaceState(window.history.state, "", next);
+  }
   function activeMessages() { return (state.messages[state.activeRoomId] || []).filter(message => Date.now() - new Date(message.created_at).getTime() < TWELVE_HOURS); }
   function openModal(modal, focusSelector) {
     if (!modal) return;
@@ -266,6 +292,7 @@
       state.activeChannels = [];
     }
     state.activeRoomId = room.id;
+    syncRoomUrl(room);
     state.showInfo = false;
     els.chatView.classList.remove("hidden");
     els.directoryView.classList.add("hidden");
@@ -737,6 +764,7 @@
     const invitedRoom = state.rooms.find(item => String(item.id) === String(roomId));
     if (!invitedRoom) { $("#inviteError").textContent = "That group is no longer available."; return; }
     invitedRoom.isMember = true;
+    if (reference.kind === "invite") state.roomInvites[invitedRoom.id] = reference.value;
     $("#inviteForm").reset();
     closeModal(els.inviteModal);
     await setActiveRoom(invitedRoom.id);
@@ -985,6 +1013,7 @@
       url.hash = "";
       if (room.visibility === "private" && invite) url.searchParams.set("invite", invite);
       else url.searchParams.set("room", room.id);
+      window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
       await copyText(url.toString(), room.visibility === "private" ? "Private group link copied ✦" : "Group link copied ✦");
     });
     $("#profileButton").addEventListener("click", () => { renderNameSuggestions(); openModal(els.nameModal, "#nameInput"); });
@@ -1006,8 +1035,12 @@
     if (!connected) {
       return;
     } else if (state.user?.display_name) {
-      await setActiveRoom(state.rooms.find(room => room.slug === "global")?.id || state.activeRoomId);
-      await openSharedGroupLink();
+      const sharedReference = parseGroupReference(window.location.href);
+      if (sharedReference?.kind === "invite" || sharedReference?.kind === "room") {
+        await openSharedGroupLink();
+      } else {
+        await setActiveRoom(state.rooms.find(room => room.slug === "global")?.id || state.activeRoomId);
+      }
     } else {
       await renderNameSuggestions();
       openModal(els.nameModal, "#nameInput");
