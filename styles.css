@@ -458,6 +458,8 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .policy-section h2 { margin: 0 0 10px; font-family: var(--serif); font-size: 25px; letter-spacing: -.035em; }
 .policy-section p, .policy-section li { max-width: 72ch; color: var(--ink-soft); font-size: 14px; line-height: 1.75; }
 .policy-section ul { padding-left: 21px; }
+.policy-section ol.discussion-prompts { margin: 12px 0 0; padding-left: 22px; }
+.policy-section ol.discussion-prompts li + li { margin-top: 8px; }
 .policy-section a { color: var(--violet-deep); font-weight: 700; }
 .policy-callout { margin: 18px 0; padding: 16px 18px; border-left: 4px solid var(--coral); border-radius: 3px 12px 12px 3px; background: #fff; color: var(--ink-soft); font-size: 13px; line-height: 1.65; }
 .data-tools { display: grid; gap: 12px; margin-top: 16px; }

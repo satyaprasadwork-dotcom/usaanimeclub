@@ -17,6 +17,9 @@ Options -Indexes -MultiViews
 <IfModule mod_rewrite.c>
   RewriteEngine On
   # SEO slug redirects
+  RewriteRule ^guides/start-anime-club(?:/index\.html)?/?$ /guides/start-an-anime-club/ [R=301,L,NC]
+  RewriteRule ^guides/spoiler-etiquette(?:/index\.html)?/?$ /guides/spoiler-chat/ [R=301,L,NC]
+  RewriteRule ^guides/host-anime-watch-party(?:/index\.html)?/?$ /guides/watch-party/ [R=301,L,NC]
   RewriteRule ^about/?$ /about-us/ [R=301,L,NC]
   RewriteRule ^about/index\.html$ /about-us/ [R=301,L,NC]
   RewriteRule ^contact/?$ /contact-us/ [R=301,L,NC]
