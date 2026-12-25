@@ -217,6 +217,9 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .section-title h2 { margin: 0; font-family: var(--serif); font-size: 20px; font-weight: 700; letter-spacing: -.05em; }
 .section-caption { color: #8a8492; font-size: 11px; }
 .room-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 13px; }
+.room-card { cursor: pointer; }
+.room-card:focus-visible { outline: 2px solid var(--violet-deep); outline-offset: 3px; }
+.room-card .join-room-button { display: inline-flex; align-items: center; justify-content: center; cursor: inherit; }
 .room-card { position: relative; min-width: 0; padding: 16px; overflow: hidden; border: 1px solid #ded7c9; border-radius: 15px 4px 15px 4px; background: var(--paper); box-shadow: 0 10px 25px rgba(48,39,29,.03); transition: transform .18s ease,border-color .18s ease,box-shadow .18s ease; }
 .room-card::before { position: absolute; top: 0; left: 0; width: 36px; height: 4px; background: var(--tile,var(--coral)); content: ""; transition: width .2s ease; }
 .room-card:hover { border-color: #bcb0d5; box-shadow: 0 15px 32px rgba(48,39,29,.08); transform: translateY(-3px); }
