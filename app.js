@@ -34,6 +34,7 @@
     emojiCaretEnd: 0,
     groupFilter: "All",
     nameChoices: [],
+    nameConflictMessage: "",
     nameSuggestionRequest: 0,
     roomInvites: {},
     directoryInvitePreview: null,
@@ -466,7 +467,20 @@
       connectionStep = "profile request";
       const profileResult = await state.chat.from("profiles").select("id,display_name").eq("id", session.user.id).maybeSingle();
       if (profileResult.error) throw profileResult.error;
-      state.user = { id: session.user.id, display_name: profileResult.data?.display_name || "", color: palettes[Math.abs(hash(profileResult.data?.display_name || session.user.id)) % palettes.length] };
+      let displayName = profileResult.data?.display_name || "";
+      state.nameConflictMessage = "";
+      if (displayName) {
+        const { error: claimError } = await state.chat.rpc("claim_display_name", { p_display_name: displayName });
+        if (claimError) {
+          if (/taken|already in use/i.test(claimError.message || "")) {
+            displayName = "";
+            state.nameConflictMessage = "That username is already in use. Please choose another.";
+          } else {
+            throw claimError;
+          }
+        }
+      }
+      state.user = { id: session.user.id, display_name: displayName, color: palettes[Math.abs(hash(displayName || session.user.id)) % palettes.length] };
       await loadLiveRooms();
     };
     try {
@@ -780,7 +794,8 @@
     if (!state.chat || !state.user?.id) { els.nameError.textContent = "Chat is temporarily unavailable. Please try again shortly."; return false; }
     const { data, error } = await state.chat.rpc("claim_display_name", { p_display_name: clean });
     if (error || !data) {
-      els.nameError.textContent = error?.message?.includes("taken") || data === false ? "That name is taken. Pick another one." : "That name didn’t stick. Try again.";
+      const nameIsTaken = /taken|already in use/i.test(error?.message || "");
+      els.nameError.textContent = nameIsTaken || data === false ? "That username is already in use. Please choose another." : "That name didn’t stick. Try again.";
       return false;
     }
     setUser(clean, state.user.id);
@@ -1297,6 +1312,10 @@
       }
     } else {
       await renderNameSuggestions();
+      if (state.nameConflictMessage) {
+        els.nameError.textContent = state.nameConflictMessage;
+        state.nameConflictMessage = "";
+      }
       openModal(els.nameModal, "#nameInput");
     }
     setInterval(() => {

@@ -269,6 +269,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .name-form .primary-button, .invite-form .primary-button { min-height: 45px; padding: 0 16px; border-radius: 10px 10px 10px 3px; }
 .privacy-hint { margin-top: 24px; color: #97919c; font-size: 10px; text-align: center; }
 .name-error { min-height: 0; margin-top: 8px; color: #a44137; font-size: 11px; line-height: 1.45; }
+.name-error:not(:empty) { padding: 7px 10px; border: 1px solid #f0d4cf; border-radius: 8px; background: #fff3f1; }
 .modal-heading { padding-right: 22px; }
 .modal-heading h2 { margin-top: 8px; }
 .create-form { display: grid; gap: 14px; margin-top: 23px; }

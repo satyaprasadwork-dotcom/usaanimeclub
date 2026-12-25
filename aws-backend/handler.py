@@ -943,14 +943,19 @@ def handle_api(event):
             }
         ]
         if old and old.get("display_name", "").casefold() != normalized:
-            transaction.append({
-                "Delete": {
-                    "TableName": table.name,
-                    "Key": {"pk": f"NAME#{old['display_name'].casefold()}", "sk": "CLAIM"},
-                    "ConditionExpression": "user_id = :user",
-                    "ExpressionAttributeValues": {":user": user_id}
-                }
-            })
+            old_claim = table.get_item(
+                Key={"pk": f"NAME#{old['display_name'].casefold()}", "sk": "CLAIM"},
+                ConsistentRead=True
+            ).get("Item")
+            if old_claim and old_claim.get("user_id") == user_id:
+                transaction.append({
+                    "Delete": {
+                        "TableName": table.name,
+                        "Key": {"pk": f"NAME#{old['display_name'].casefold()}", "sk": "CLAIM"},
+                        "ConditionExpression": "user_id = :user",
+                        "ExpressionAttributeValues": {":user": user_id}
+                    }
+                })
         try:
             ddb.meta.client.transact_write_items(TransactItems=transaction)
         except ClientError as exc:
@@ -958,7 +963,7 @@ def handle_api(event):
             if code == "TransactionCanceledException":
                 claim = table.get_item(Key={"pk": f"NAME#{normalized}", "sk": "CLAIM"}).get("Item")
                 if claim and claim.get("user_id") != user_id:
-                    raise ChatError("That name is taken.", 409)
+                    raise ChatError("That username is already in use. Please choose another.", 409)
                 raise ChatError("That name could not be saved. Try again.", 409)
             raise
         return response(200, {"profile": {"id": user_id, "display_name": name}})
