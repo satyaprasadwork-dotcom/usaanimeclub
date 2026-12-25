@@ -325,6 +325,24 @@ def create_invite(room_id, user_id):
     return code
 
 
+def preview_private(code):
+    code = str(code or "").strip()
+    invite = table.get_item(Key={"pk": f"INVITE#{code}", "sk": "META"}).get("Item")
+    now = int(time.time())
+    if not code or not invite or invite.get("expires_at", 0) <= now or invite.get("uses", 0) >= invite.get("max_uses", 0):
+        raise ChatError("That invite is expired or not valid.", 404)
+    room = room_item(invite.get("room_id", ""))
+    if not room or room.get("visibility") != "private":
+        raise ChatError("That group no longer exists.", 404)
+    return {
+        "id": room["id"],
+        "name": room.get("name", "Private group"),
+        "description": room.get("description", ""),
+        "topic": room.get("topic", "Anime"),
+        "visibility": "private"
+    }
+
+
 def join_private(user_id, code):
     invite = table.get_item(Key={"pk": f"INVITE#{code}", "sk": "META"}).get("Item")
     now = int(time.time())
@@ -963,6 +981,9 @@ def handle_api(event):
     if match and method == "POST":
         code = create_invite(match.group(1), user_id)
         return response(200, {"invite_code": code})
+    if path == "/api/invites/preview" and method == "POST":
+        room = preview_private(str(body.get("invite_code", "")).strip())
+        return response(200, {"room": room})
     if path == "/api/invites/join" and method == "POST":
         return response(200, join_private(user_id, str(body.get("invite_code", "")).strip()))
     match = re.fullmatch(r"/api/rooms/([^/]+)/messages", path)
