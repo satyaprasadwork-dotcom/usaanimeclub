@@ -34,6 +34,7 @@
     emojiCaretEnd: 0,
     groupFilter: "All",
     nameChoices: [],
+    nameSuggestionRequest: 0,
     roomInvites: {},
     directoryInvitePreview: null,
     directoryInvitePreviewTimer: null,
@@ -155,14 +156,32 @@
   function paintNameSuggestions() {
     els.nameSuggestions.innerHTML = state.nameChoices.map(name => `<button class="name-pick" type="button" data-name="${escapeHtml(name)}">${escapeHtml(name)}</button>`).join("");
   }
+  function localNameSuggestions() {
+    const bases = ["Sora", "Hoshi", "Mochi", "Neko", "Kitsune", "Yuki", "Sakura", "Ramen", "Onigiri", "Kumo", "Aki", "Tenshi"];
+    const names = new Set();
+    while (names.size < 3) {
+      const base = bases[Math.floor(Math.random() * bases.length)];
+      names.add(`${base}-${Math.floor(1000 + Math.random() * 9000)}`);
+    }
+    return [...names];
+  }
   async function renderNameSuggestions() {
     if (!state.chat) return;
     els.nameInput.value = "";
-    els.nameError.textContent = "";
-    const { data, error } = await state.chat.rpc("suggest_display_names");
-    state.nameChoices = !error && Array.isArray(data) ? data : [];
+    const requestId = ++state.nameSuggestionRequest;
+    state.nameChoices = localNameSuggestions();
     paintNameSuggestions();
-    if (!state.nameChoices.length) els.nameError.textContent = "Name suggestions are temporarily unavailable. You can still enter your own name.";
+    els.nameError.textContent = "Suggestions are loading. You can enter your own name now.";
+    const { data, error } = await state.chat.rpc("suggest_display_names");
+    if (requestId !== state.nameSuggestionRequest) return;
+    const serverNames = Array.isArray(data) ? data.filter(name => typeof name === "string" && name.trim()) : [];
+    if (!error && serverNames.length) {
+      state.nameChoices = serverNames;
+      paintNameSuggestions();
+      els.nameError.textContent = "";
+      return;
+    }
+    els.nameError.textContent = "Server suggestions are unavailable. You can use these names or enter your own.";
   }
   function setUser(name, id) {
     state.user = { id, display_name: name, color: palettes[Math.abs(hash(name)) % palettes.length] };
@@ -747,7 +766,12 @@
   }
 
   async function claimName(name) {
-    const clean = name.trim().replace(/\s+/g, " ");
+    const clean = String(name ?? "").trim().replace(/\s+/g, " ");
+    if (!clean) {
+      els.nameError.textContent = "Choose a suggestion or enter your own chat name.";
+      els.nameInput.focus();
+      return false;
+    }
     if (!/^[\p{L}\p{N}_ -]{3,24}$/u.test(clean)) {
       els.nameError.textContent = "Use 3–24 letters, numbers, spaces, _ or -.";
       return false;
