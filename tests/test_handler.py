@@ -20,6 +20,88 @@ import handler
 
 
 class ChatHandlerTests(unittest.TestCase):
+    @patch.object(handler, "require_profile", return_value={"display_name": "Mochi"})
+    @patch.object(handler, "room_membership_count", return_value=0)
+    @patch.object(handler, "new_room_id", return_value="room-1")
+    def test_created_group_has_24_hour_expiry_index(self, _room_id, _count, _profile):
+        table = Mock(name="chat-table")
+        table.name = "test-chat-table"
+        ddb = Mock()
+        now = 1_800_000_000
+        with patch.object(handler, "table", table), patch.object(handler, "ddb", ddb), \
+             patch.object(handler.time, "time", return_value=now):
+            result = handler.create_room("guest-1", {
+                "name": "Anime club", "topic": "Anime", "visibility": "public"
+            })
+
+        self.assertEqual(result["id"], "room-1")
+        room = ddb.meta.client.transact_write_items.call_args.kwargs["TransactItems"][0]["Put"]["Item"]
+        self.assertEqual(room["room_expires_at"], now + handler.GROUP_ROOM_TTL)
+        self.assertEqual(room["gsi3pk"], "EXPIRY")
+        self.assertEqual(room["gsi3sk"], f"{now + handler.GROUP_ROOM_TTL:010d}#ROOM#room-1#META")
+
+    def test_legacy_room_expiry_is_derived_from_creation_time(self):
+        created_at = "2026-01-01T00:00:00+00:00"
+        room = {"id": "room-1", "created_at": created_at}
+        expected = int(handler.datetime.fromisoformat(created_at).timestamp()) + handler.GROUP_ROOM_TTL
+
+        self.assertEqual(handler.room_expiry_timestamp(room), expected)
+        self.assertTrue(handler.room_is_active(room, expected - 1))
+        self.assertFalse(handler.room_is_active(room, expected))
+
+    def test_room_item_hides_expired_group_before_scheduled_cleanup(self):
+        table = Mock()
+        table.get_item.return_value = {"Item": {"id": "room-1", "expires_at": 1_800_000_000}}
+        with patch.object(handler, "table", table), patch.object(handler.time, "time", return_value=1_800_000_000):
+            room = handler.room_item("room-1")
+
+        self.assertIsNone(room)
+
+    def test_private_invite_never_outlives_its_group(self):
+        now = 1_800_000_000
+        with patch.object(handler.time, "time", return_value=now):
+            _code, invite = handler.new_invite_item("room-1", "guest-1", now + 900)
+
+        self.assertEqual(invite["expires_at"], now + 900)
+        self.assertEqual(invite["gsi3pk"], "EXPIRY")
+
+    def test_media_expiry_supports_non_ttl_media_metadata(self):
+        self.assertEqual(handler.media_expiry_timestamp({"media_expires_at": 1_800_000_000}), 1_800_000_000)
+
+    def test_group_message_cannot_outlive_its_room(self):
+        now = 1_800_000_000
+        room = {"id": "room-1", "room_expires_at": now + 300}
+        table = Mock()
+        with patch.object(handler, "require_member", return_value=room), \
+             patch.object(handler, "require_profile", return_value={"display_name": "Mochi"}), \
+             patch.object(handler, "publish_event"), patch.object(handler, "table", table), \
+             patch.object(handler.time, "time", return_value=now):
+            handler.send_message("room-1", "guest-1", {"body": "See you next episode"})
+
+        self.assertEqual(table.put_item.call_args.kwargs["Item"]["expires_at"], now + 300)
+
+    def test_expiring_room_cleans_members_messages_media_and_invites(self):
+        room = {"pk": "ROOM#room-1", "sk": "META", "id": "room-1", "entity": "room"}
+        member = {"pk": "ROOM#room-1", "sk": "MEMBER#guest-1", "entity": "membership", "user_id": "guest-1"}
+        message = {"pk": "ROOM#room-1", "sk": "MSG#one", "entity": "message", "id": "message-1", "media_path": "room-1/guest-1/image.png"}
+        invite = {"pk": "INVITE#invite-1", "sk": "META", "room_id": "room-1"}
+        reaction = {"pk": "MESSAGE#message-1", "sk": "REACTION#guest-2#🔥"}
+        table = Mock()
+        table.query.return_value = {"Items": [reaction]}
+        with patch.object(handler, "table", table), \
+             patch.object(handler, "query_room_items", return_value=[room, member, message]), \
+             patch.object(handler, "query_room_media", return_value=[]), \
+             patch.object(handler, "query_user_invites", return_value=[invite]), \
+             patch.object(handler, "s3") as s3, patch.dict(os.environ, {"MEDIA_BUCKET": "test-media"}):
+            deleted_messages = handler.purge_room(room)
+
+        self.assertEqual(deleted_messages, 1)
+        s3.delete_object.assert_called_once_with(Bucket="test-media", Key=message["media_path"])
+        deleted_keys = [call.kwargs["Key"] for call in table.delete_item.call_args_list]
+        self.assertIn({"pk": member["pk"], "sk": member["sk"]}, deleted_keys)
+        self.assertIn({"pk": invite["pk"], "sk": invite["sk"]}, deleted_keys)
+        self.assertIn({"pk": reaction["pk"], "sk": reaction["sk"]}, deleted_keys)
+
     def test_invalid_json_returns_400(self):
         result = handler.lambda_handler({
             "rawPath": "/api/session",
@@ -159,8 +241,8 @@ class ChatHandlerTests(unittest.TestCase):
             "body": "Loved that scene", "media_kind": None, "is_spoiler": False
         }
         table = Mock()
-        with patch.object(handler, "require_member"), \
-             patch.object(handler, "require_profile", return_value={"display_name": "Mochi"}), \
+        with patch.object(handler, "require_profile", return_value={"display_name": "Mochi"}), \
+             patch.object(handler, "require_member", return_value={"id": "global"}), \
              patch.object(handler, "message_item_by_id", return_value=parent), \
              patch.object(handler, "publish_event"), \
              patch.object(handler, "table", table), \
@@ -186,4 +268,5 @@ class ChatHandlerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
 

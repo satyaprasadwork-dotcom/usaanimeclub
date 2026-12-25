@@ -83,7 +83,7 @@
               { "@type": "Question", "name": "Do I need an account to join USA Anime Club?", "acceptedAnswer": { "@type": "Answer", "text": "No. Choose a display name to join chat; you do not need to provide an email address." } },
               { "@type": "Question", "name": "Can I join a private anime group?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Private groups are invite-only. Join with a valid invite link or code shared by a room member." } },
               { "@type": "Question", "name": "What can I share in chat?", "acceptedAnswer": { "@type": "Answer", "text": "You can send text, thousands of emojis and reactions, and PNG, JPG, WebP, or GIF files up to 6 MB." } },
-              { "@type": "Question", "name": "How long are chat messages kept?", "acceptedAnswer": { "@type": "Answer", "text": "Global Chat messages and their attached media are available for 12 hours; messages and attached media in public and private groups are available for 24 hours, then removed." } },
+              { "@type": "Question", "name": "How long are groups and chat messages kept?", "acceptedAnswer": { "@type": "Answer", "text": "Global Chat messages and their attached media are available for 12 hours. Public and private groups, their messages, and attached media expire 24 hours after the group is created." } },
               { "@type": "Question", "name": "Can I hide spoilers in chat?", "acceptedAnswer": { "@type": "Answer", "text": "No. USA Anime Club does not hide message text. Use a clear room episode boundary and label plot details before sharing them." } }
             ]
           }
@@ -154,7 +154,7 @@
           </div>
           <aside class="right-rail" aria-label="Group chats and chat details">
             <section class="rail-section"><div class="rail-title-row"><div><div class="side-label">PUBLIC GROUPS</div><h2>Find your people</h2></div><button class="text-link" id="exploreRooms">See all</button></div><div class="suggested-rooms" id="suggestedRooms"></div></section>
-            <section class="rail-section room-guidance"><div class="side-label">ROOM NOTES</div><p>Keep the chat kind. Add an episode label before plot details.</p><p>Global messages and media are removed after 12 hours; public and private group messages and media are removed after 24 hours.</p></section>
+            <section class="rail-section room-guidance"><div class="side-label">ROOM NOTES</div><p>Keep the chat kind. Add an episode label before plot details.</p><p>Global messages and media expire after 12 hours. Each group, its messages, and media expire 24 hours after the group is created.</p></section>
           </aside>
         </section>
 
@@ -183,7 +183,7 @@
             <div><dt>Do I need an account?</dt><dd>No. Choose a display name; an email address is not required.</dd></div>
             <div><dt>How do private groups work?</dt><dd>They are invite-only. Join with a valid invite link or code from a room member.</dd></div>
             <div><dt>What can I share?</dt><dd>Text, thousands of emojis and reactions, and PNG, JPG, WebP, or GIF files up to 6 MB.</dd></div>
-            <div><dt>How long does chat history stay?</dt><dd>Global Chat messages and attached media are available for 12 hours; public and private group messages and media are available for 24 hours, then removed.</dd></div>
+            <div><dt>How long do groups and chat history stay?</dt><dd>Global Chat messages and attached media are available for 12 hours. Each public or private group, its messages, and attached media expire 24 hours after the group is created.</dd></div>
             <div><dt>Can I hide spoilers?</dt><dd>No. Message text is not hidden. Add the series and episode boundary to the room topic, then label plot details before sharing.</dd></div>
           </dl>
         </div>
@@ -200,7 +200,7 @@
       <div class="modal name-modal"><div class="modal-content"><div class="side-label">WELCOME TO USA ANIME CLUB</div><h2 id="nameTitle">Choose a chat name</h2><p id="namePrompt">Pick a suggestion or use a name of your own.</p><div class="suggestions-label">SUGGESTED NAMES <button type="button" id="refreshNames">Shuffle</button></div><div class="name-suggestions" id="nameSuggestions"></div><div class="or-line"><span>or make up your own</span></div><form id="nameForm" class="name-form"><label class="sr-only" for="nameInput">Your chat name</label><input id="nameInput" maxlength="24" placeholder="Your chat name" autocomplete="nickname" /><button type="button" class="secondary-button hidden" id="cancelName">Cancel</button><button type="submit" class="primary-button" id="nameSubmit">Join chat</button></form><div class="name-error" id="nameError" role="alert"></div><div class="privacy-hint">No account details needed. Pick a name and join.</div></div></div>
     </div>
 
-    <div class="modal-backdrop hidden" id="createModal" role="dialog" aria-modal="true" aria-labelledby="createTitle"><div class="modal create-modal"><button class="modal-close" data-close="createModal" aria-label="Close">×</button><div class="modal-heading"><div class="side-label">GROUP CHATS</div><h2 id="createTitle">Create a group</h2><p>Pick a name and choose who can join.</p></div><form id="createRoomForm" class="create-form"><label>Group name<input id="createRoomName" maxlength="48" required placeholder="e.g. Frieren episode chat" /></label><label>Privacy<select id="createRoomVisibility"><option value="public">Public · anyone can join</option><option value="private">Private · invite link or code</option></select></label><div class="modal-actions"><button type="button" class="secondary-button" data-close="createModal">Cancel</button><button type="submit" class="primary-button">Create group</button></div></form></div></div>
+    <div class="modal-backdrop hidden" id="createModal" role="dialog" aria-modal="true" aria-labelledby="createTitle"><div class="modal create-modal"><button class="modal-close" data-close="createModal" aria-label="Close">×</button><div class="modal-heading"><div class="side-label">GROUP CHATS</div><h2 id="createTitle">Create a group</h2><p>Pick a name and choose who can join.</p><p class="retention-note">This group, its messages, and attachments expire 24 hours after creation.</p></div><form id="createRoomForm" class="create-form"><label>Group name<input id="createRoomName" maxlength="48" required placeholder="e.g. Frieren episode chat" /></label><label>Privacy<select id="createRoomVisibility"><option value="public">Public · anyone can join</option><option value="private">Private · invite link or code</option></select></label><div class="modal-actions"><button type="button" class="secondary-button" data-close="createModal">Cancel</button><button type="submit" class="primary-button">Create group</button></div></form></div></div>
 
     <div class="modal-backdrop hidden" id="inviteModal" role="dialog" aria-modal="true" aria-labelledby="inviteTitle"><div class="modal invite-modal"><button class="modal-close" data-close="inviteModal" aria-label="Close">×</button><div class="side-label">GROUP CHATS</div><h2 id="inviteTitle">Join a group</h2><p>Paste a public group link or ID, or a private invite link or code.</p><form id="inviteForm" class="invite-form"><label class="sr-only" for="inviteInput">Group link, ID, or invite code</label><input id="inviteInput" placeholder="Paste link, ID, or code" required /><button class="primary-button">Join group</button></form><div class="name-error" id="inviteError" role="alert"></div></div></div>
 
@@ -303,5 +303,6 @@
   </footer>
   </body>
 </html>
+
 
 

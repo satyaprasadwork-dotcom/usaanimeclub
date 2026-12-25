@@ -27,12 +27,47 @@ session_secret = None
 moderator_secret = None
 GLOBAL_MESSAGE_TTL = 12 * 60 * 60
 GROUP_MESSAGE_TTL = 24 * 60 * 60
+GROUP_ROOM_TTL = 24 * 60 * 60
 REPORT_TTL = 30 * 24 * 60 * 60
 PRESENCE_TTL = 90
 
 
 def message_ttl_for_room(room_id):
     return GLOBAL_MESSAGE_TTL if str(room_id) == "global" else GROUP_MESSAGE_TTL
+
+
+def room_expiry_timestamp(room):
+    if not room or str(room.get("id", "")) == "global":
+        return None
+    expires_at = room.get("room_expires_at", room.get("expires_at"))
+    if expires_at is not None:
+        try:
+            return int(expires_at)
+        except (TypeError, ValueError):
+            return 0
+    created_at = room.get("created_at")
+    try:
+        created = datetime.fromisoformat(str(created_at).replace("Z", "+00:00"))
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        return int(created.timestamp()) + GROUP_ROOM_TTL
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
+def room_is_active(room, now=None):
+    if not room:
+        return False
+    if str(room.get("id", "")) == "global":
+        return True
+    return room_expiry_timestamp(room) > int(time.time() if now is None else now)
+
+
+def media_expiry_timestamp(media):
+    try:
+        return int(media.get("media_expires_at", media.get("expires_at", 0)))
+    except (AttributeError, TypeError, ValueError):
+        return 0
 ALLOWED_MEDIA = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 NAME_PARTS = [
     "Aki", "Akira", "Anzu", "Chibi", "Hana", "Hikari", "Hoshi", "Kaiju",
@@ -120,8 +155,9 @@ def app_user(event):
 
 
 def room_item(room_id):
-    result = table.get_item(Key={"pk": f"ROOM#{room_id}", "sk": "META"})
-    return result.get("Item")
+    result = table.get_item(Key={"pk": f"ROOM#{room_id}", "sk": "META"}, ConsistentRead=True)
+    room = result.get("Item")
+    return room if room_is_active(room) else None
 
 
 def member_item(room_id, user_id):
@@ -129,8 +165,10 @@ def member_item(room_id, user_id):
 
 
 def require_member(room_id, user_id):
-    if not room_item(room_id) or not member_item(room_id, user_id):
+    room = room_item(room_id)
+    if not room or not member_item(room_id, user_id):
         raise ChatError("You are not a member of that group.", 403)
+    return room
 
 
 def profile_item(user_id):
@@ -216,8 +254,11 @@ def list_rooms(user_id):
     ensure_global_room()
     memberships = query_user_memberships(user_id)
     joined = {item["room_id"] for item in memberships}
-    rooms = query_all_rooms()
+    now = int(time.time())
+    rooms = [room for room in query_all_rooms() if room_is_active(room, now)]
     for room in rooms:
+        if room.get("id") != "global":
+            room["expires_at"] = room_expiry_timestamp(room)
         room["isMember"] = room["id"] == "global" or room["id"] in joined
         room["created_by"] = room.get("created_by", "")
         room["online"] = online_count(room["id"])
@@ -248,7 +289,15 @@ def create_membership(room_id, user_id, role="member"):
 
 
 def room_membership_count(user_id):
-    return sum(1 for item in query_user_memberships(user_id) if item.get("room_id") != "global")
+    now = int(time.time())
+    active_room_ids = {
+        room.get("id") for room in query_all_rooms()
+        if room.get("id") != "global" and room_is_active(room, now)
+    }
+    return sum(
+        1 for item in query_user_memberships(user_id)
+        if item.get("room_id") in active_room_ids
+    )
 
 
 def new_room_id():
@@ -269,13 +318,16 @@ def create_room(user_id, data):
         raise ChatError("You have reached the five group limit.", 429)
     room_id = new_room_id()
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:30] or "anime-room"
+    now_seconds = int(time.time())
     now = datetime.now(timezone.utc).isoformat()
+    expires_at = now_seconds + GROUP_ROOM_TTL
     room = {
         "pk": f"ROOM#{room_id}", "sk": "META", "gsi1pk": "ROOMS",
+        "gsi3pk": "EXPIRY", "gsi3sk": f"{expires_at:010d}#ROOM#{room_id}#META",
         "gsi1sk": now, "entity": "room", "id": room_id, "slug": slug,
         "name": name, "description": description[:180], "topic": topic,
         "visibility": visibility, "created_by": user_id, "created_at": now,
-        "is_main": False
+        "is_main": False, "room_expires_at": expires_at
     }
     invite_code = None
     transaction = [
@@ -295,7 +347,7 @@ def create_room(user_id, data):
         }
     ]
     if visibility == "private":
-        invite_code, invite = new_invite_item(room_id, user_id)
+        invite_code, invite = new_invite_item(room_id, user_id, expires_at)
         transaction.append({
             "Put": {
                 "TableName": table.name,
@@ -312,20 +364,28 @@ def create_room(user_id, data):
     return {"id": room_id, "slug": slug, "invite_code": invite_code}
 
 
-def new_invite_item(room_id, user_id):
+def new_invite_item(room_id, user_id, room_expires_at=None):
     code = secrets.token_urlsafe(12).replace("-", "A").replace("_", "B")
     now = int(time.time())
+    expires_at = now + 7 * 24 * 3600
+    if room_expires_at is not None:
+        expires_at = min(expires_at, int(room_expires_at))
+    if expires_at <= now:
+        raise ChatError("That group no longer exists.", 404)
     return code, {
         "pk": f"INVITE#{code}", "sk": "META", "entity": "invite",
         "gsi1pk": f"INVITER#{user_id}", "gsi1sk": f"{now:010d}#INVITE#{code}",
+        "gsi3pk": "EXPIRY", "gsi3sk": f"{expires_at:010d}#INVITE#{code}#META",
         "room_id": room_id, "created_by": user_id, "uses": 0,
-        "max_uses": 50, "created_at": now, "expires_at": now + 7 * 24 * 3600
+        "max_uses": 50, "created_at": now, "expires_at": expires_at
     }
 
 
 def create_invite(room_id, user_id):
-    require_member(room_id, user_id)
-    code, invite = new_invite_item(room_id, user_id)
+    room = room_item(room_id)
+    if not room or not member_item(room_id, user_id):
+        raise ChatError("You are not a member of that group.", 403)
+    code, invite = new_invite_item(room_id, user_id, room_expiry_timestamp(room))
     table.put_item(Item=invite, ConditionExpression="attribute_not_exists(pk)")
     return code
 
@@ -344,7 +404,7 @@ def preview_private(code):
         "name": room.get("name", "Private group"),
         "description": room.get("description", ""),
         "topic": room.get("topic", "Anime"),
-        "visibility": "private"
+        "visibility": "private", "expires_at": room_expiry_timestamp(room)
     }
 
 
@@ -476,7 +536,7 @@ def publish_event(room_id, message):
 
 
 def send_message(room_id, user_id, data):
-    require_member(room_id, user_id)
+    room = require_member(room_id, user_id)
     profile = require_profile(user_id)
     body = str(data.get("body", "")).strip()
     media_path = data.get("media_path")
@@ -500,13 +560,18 @@ def send_message(room_id, user_id, data):
         raise ChatError("That attachment does not belong to your account.", 403)
     now_seconds = int(time.time())
     message_expires_at = now_seconds + message_ttl_for_room(room_id)
+    room_expires_at = room_expiry_timestamp(room)
+    if room_expires_at is not None:
+        if room_expires_at <= now_seconds:
+            raise ChatError("That group no longer exists.", 404)
+        message_expires_at = min(message_expires_at, room_expires_at)
     if media_path:
         media = table.get_item(Key={"pk": f"MEDIA#{media_path}", "sk": "META"}).get("Item")
         if (
             not media
             or media.get("user_id") != user_id
             or media.get("room_id") != room_id
-            or media.get("expires_at", 0) <= now_seconds
+            or media_expiry_timestamp(media) <= now_seconds
         ):
             raise ChatError("Upload that attachment again before sending.", 400)
     try:
@@ -537,7 +602,7 @@ def send_message(room_id, user_id, data):
     if media_path:
         table.update_item(
             Key={"pk": f"MEDIA#{media_path}", "sk": "META"},
-            UpdateExpression="SET expires_at = :expires, gsi3sk = :expiry_key, message_id = :id, #entity = :entity",
+            UpdateExpression="SET media_expires_at = :expires, gsi3sk = :expiry_key, message_id = :id, #entity = :entity",
             ExpressionAttributeNames={"#entity": "entity"},
             ExpressionAttributeValues={
                 ":expires": message_expires_at,
@@ -592,7 +657,12 @@ def toggle_reaction(message_id, user_id, emoji):
                     {
                         "Put": {
                             "TableName": table.name,
-                            "Item": {**reaction_key, "entity": "reaction", "emoji": emoji, "user_id": user_id},
+                            "Item": {
+                                **reaction_key, "entity": "reaction", "emoji": emoji,
+                                "user_id": user_id, "room_id": message["room_id"],
+                                "gsi2pk": f"ROOMREACTIONS#{message['room_id']}",
+                                "gsi2sk": f"REACTION#{message_id}#{user_id}#{emoji}"
+                            },
                             "ConditionExpression": "attribute_not_exists(pk)"
                         }
                     },
@@ -978,8 +1048,12 @@ def handle_api(event):
     if path == "/api/rooms" and method == "POST":
         return response(201, create_room(user_id, body))
     if path == "/api/rooms/members" and method == "GET":
+        ensure_global_room()
         memberships = query_user_memberships(user_id)
-        return response(200, {"memberships": [{"room_id": item["room_id"]} for item in memberships]})
+        return response(200, {"memberships": [
+            {"room_id": item["room_id"]} for item in memberships
+            if room_item(item.get("room_id"))
+        ]})
     match = re.fullmatch(r"/api/rooms/([^/]+)/join", path)
     if match and method == "POST":
         room_id = match.group(1)
@@ -1060,7 +1134,16 @@ def handle_api(event):
         if size > 6 * 1024 * 1024:
             raise ChatError("Images and GIFs must be 6 MB or smaller.", 413)
         room_id = str(body["room_id"])
-        require_member(room_id, user_id)
+        room = require_member(room_id, user_id)
+        now = int(time.time())
+        room_expires_at = room_expiry_timestamp(room)
+        if room_expires_at is not None and room_expires_at <= now:
+            raise ChatError("That group no longer exists.", 404)
+        expires_at = now + message_ttl_for_room(room_id)
+        upload_expires_in = 120
+        if room_expires_at is not None:
+            expires_at = min(expires_at, room_expires_at)
+            upload_expires_in = min(upload_expires_in, room_expires_at - now)
         upload = s3.generate_presigned_post(
             Bucket=os.environ["MEDIA_BUCKET"],
             Key=path_key,
@@ -1069,27 +1152,30 @@ def handle_api(event):
                 {"Content-Type": content_type},
                 ["content-length-range", 1, 6 * 1024 * 1024]
             ],
-            ExpiresIn=120
+            ExpiresIn=upload_expires_in
         )
-        expires_at = int(time.time()) + message_ttl_for_room(room_id)
         table.put_item(Item={
             "pk": f"MEDIA#{path_key}", "sk": "META", "entity": "media",
             "path": path_key, "user_id": user_id, "room_id": room_id,
+            "gsi2pk": f"ROOMMEDIA#{room_id}", "gsi2sk": f"MEDIA#{path_key}",
             "gsi3pk": "EXPIRY", "gsi3sk": f"{expires_at:010d}#MEDIA#{path_key}#META",
-            "expires_at": expires_at
+            "media_expires_at": expires_at
         })
         return response(200, {"upload_url": upload["url"], "fields": upload["fields"]})
     if path == "/api/media/download" and method == "GET":
         from urllib.parse import parse_qs
         key = (parse_qs(event_query_string(event)).get("path") or [""])[0]
         room_id = key.split("/", 1)[0]
-        require_member(room_id, user_id)
+        room = require_member(room_id, user_id)
         media = table.get_item(Key={"pk": f"MEDIA#{key}", "sk": "META"}).get("Item")
-        if not media or media.get("expires_at", 0) <= int(time.time()):
+        now = int(time.time())
+        if not media or media_expiry_timestamp(media) <= now:
             raise ChatError("That attachment has expired or was removed.", 404)
+        room_expires_at = room_expiry_timestamp(room)
+        expires_in = min(120, room_expires_at - now) if room_expires_at is not None else 120
         url = s3.generate_presigned_url(
             "get_object", Params={"Bucket": os.environ["MEDIA_BUCKET"], "Key": key},
-            ExpiresIn=120
+            ExpiresIn=expires_in
         )
         return response(200, {"download_url": url})
     if path == "/api/media/remove" and method == "POST":
@@ -1121,39 +1207,214 @@ def lambda_authorizer(event):
     return {"isAuthorized": True, "resolverContext": {"userId": user_id}}
 
 
+def query_room_items(room_id):
+    items, start = [], None
+    while True:
+        args = {
+            "KeyConditionExpression": Key("pk").eq(f"ROOM#{room_id}"),
+            "ConsistentRead": True
+        }
+        if start:
+            args["ExclusiveStartKey"] = start
+        page = table.query(**args)
+        items.extend(page.get("Items", []))
+        start = page.get("LastEvaluatedKey")
+        if not start:
+            return items
+
+
+def query_room_media(room_id):
+    items, start = [], None
+    while True:
+        args = {
+            "IndexName": "ByMessage",
+            "KeyConditionExpression": Key("gsi2pk").eq(f"ROOMMEDIA#{room_id}")
+        }
+        if start:
+            args["ExclusiveStartKey"] = start
+        page = table.query(**args)
+        items.extend(page.get("Items", []))
+        start = page.get("LastEvaluatedKey")
+        if not start:
+            return items
+
+
+def query_room_reactions(room_id):
+    items, start = [], None
+    while True:
+        args = {
+            "IndexName": "ByMessage",
+            "KeyConditionExpression": Key("gsi2pk").eq(f"ROOMREACTIONS#{room_id}")
+        }
+        if start:
+            args["ExclusiveStartKey"] = start
+        page = table.query(**args)
+        items.extend(page.get("Items", []))
+        start = page.get("LastEvaluatedKey")
+        if not start:
+            return items
+
+
+def backfill_room_reactions(room_id):
+    for message in query_room_items(room_id):
+        if message.get("entity") != "message":
+            continue
+        reactions = table.query(
+            KeyConditionExpression=Key("pk").eq(f"MESSAGE#{message['id']}") & Key("sk").begins_with("REACTION#")
+        ).get("Items", [])
+        for reaction in reactions:
+            try:
+                table.update_item(
+                    Key={"pk": reaction["pk"], "sk": reaction["sk"]},
+                    UpdateExpression="SET gsi2pk = :room_reactions, gsi2sk = :reaction_key, room_id = :room_id",
+                    ConditionExpression="attribute_not_exists(gsi2pk)",
+                    ExpressionAttributeValues={
+                        ":room_reactions": f"ROOMREACTIONS#{room_id}",
+                        ":reaction_key": f"REACTION#{message['id']}#{reaction.get('user_id', '')}#{reaction.get('emoji', '')}",
+                        ":room_id": room_id
+                    }
+                )
+            except ClientError as exc:
+                if not is_conditional_failure(exc):
+                    raise
+
+
+def backfill_room_media(room_id, room_expires_at):
+    for message in query_room_items(room_id):
+        media_path = message.get("media_path")
+        if message.get("entity") != "message" or not media_path:
+            continue
+        media = table.get_item(Key={"pk": f"MEDIA#{media_path}", "sk": "META"}).get("Item")
+        if not media:
+            continue
+        expires_at = min(media_expiry_timestamp(media), int(room_expires_at))
+        try:
+            table.update_item(
+                Key={"pk": media["pk"], "sk": media["sk"]},
+                UpdateExpression="SET gsi2pk = :room_media, gsi2sk = :media_key, room_id = :room_id, media_expires_at = :expires, gsi3pk = :expiry_pk, gsi3sk = :expiry_key REMOVE expires_at",
+                ConditionExpression="attribute_not_exists(gsi2pk)",
+                ExpressionAttributeValues={
+                    ":room_media": f"ROOMMEDIA#{room_id}",
+                    ":media_key": f"MEDIA#{media_path}",
+                    ":room_id": room_id,
+                    ":expires": expires_at,
+                    ":expiry_pk": "EXPIRY",
+                    ":expiry_key": f"{expires_at:010d}#MEDIA#{media_path}#META"
+                }
+            )
+        except ClientError as exc:
+            if not is_conditional_failure(exc):
+                raise
+
+
+def purge_room(room):
+    room_id = room["id"]
+    items = query_room_items(room_id)
+    members = [item for item in items if item.get("entity") == "membership"]
+    messages = [item for item in items if item.get("entity") == "message"]
+    media_paths = {
+        item.get("media_path") for item in messages if item.get("media_path")
+    }
+    for media in query_room_media(room_id):
+        if media.get("path"):
+            media_paths.add(media["path"])
+    for path in media_paths:
+        s3.delete_object(Bucket=os.environ["MEDIA_BUCKET"], Key=path)
+        table.delete_item(Key={"pk": f"MEDIA#{path}", "sk": "META"})
+    reaction_keys = {(item["pk"], item["sk"]) for item in query_room_reactions(room_id)}
+    for message in messages:
+        for reaction in table.query(
+            KeyConditionExpression=Key("pk").eq(f"MESSAGE#{message['id']}") & Key("sk").begins_with("REACTION#")
+        ).get("Items", []):
+            reaction_keys.add((reaction["pk"], reaction["sk"]))
+    for pk, sk in reaction_keys:
+        table.delete_item(Key={"pk": pk, "sk": sk})
+    for member in members:
+        for invite in query_user_invites(member["user_id"]):
+            if invite.get("room_id") == room_id:
+                table.delete_item(Key={"pk": invite["pk"], "sk": invite["sk"]})
+    for item in items:
+        if item.get("entity") != "room":
+            table.delete_item(Key={"pk": item["pk"], "sk": item["sk"]})
+    for item in items:
+        if item.get("entity") == "room":
+            table.delete_item(Key={"pk": item["pk"], "sk": item["sk"]})
+    return len(messages)
+
+
+def backfill_group_expirations(now):
+    deleted_rooms = deleted_messages = 0
+    for room in query_all_rooms():
+        if room.get("id") == "global" or room.get("gsi3pk") == "EXPIRY":
+            continue
+        expires_at = room_expiry_timestamp(room)
+        backfill_room_reactions(room["id"])
+        backfill_room_media(room["id"], expires_at)
+        if expires_at <= now:
+            deleted_messages += purge_room(room)
+            deleted_rooms += 1
+            continue
+        try:
+            table.update_item(
+                Key={"pk": room["pk"], "sk": "META"},
+                UpdateExpression="SET room_expires_at = :expires, gsi3pk = :expiry_pk, gsi3sk = :expiry_sk",
+                ConditionExpression="attribute_not_exists(gsi3pk)",
+                ExpressionAttributeValues={
+                    ":expires": expires_at, ":expiry_pk": "EXPIRY",
+                    ":expiry_sk": f"{expires_at:010d}#ROOM#{room['id']}#META"
+                }
+            )
+        except ClientError as exc:
+            if not is_conditional_failure(exc):
+                raise
+    return deleted_rooms, deleted_messages
+
+
 def purge_expired():
     now = int(time.time())
+    deleted_rooms, deleted_messages = backfill_group_expirations(now)
     query_args = {
         "IndexName": "ByExpiry",
         "KeyConditionExpression": Key("gsi3pk").eq("EXPIRY") & Key("gsi3sk").lte(f"{now:010d}#\uffff")
     }
-    deleted_messages = 0
+    expired_items = []
     while True:
         page = table.query(**query_args)
-        for item in page.get("Items", []):
-            if item.get("entity") == "message":
-                media_path = item.get("media_path")
-                if media_path:
-                    s3.delete_object(Bucket=os.environ["MEDIA_BUCKET"], Key=media_path)
-                    table.delete_item(Key={"pk": f"MEDIA#{media_path}", "sk": "META"})
-                for reaction in table.query(
-                    KeyConditionExpression=Key("pk").eq(f"MESSAGE#{item['id']}") & Key("sk").begins_with("REACTION#")
-                ).get("Items", []):
-                    table.delete_item(Key={"pk": reaction["pk"], "sk": reaction["sk"]})
-                deleted_messages += 1
-            elif item.get("entity") == "media":
-                s3.delete_object(Bucket=os.environ["MEDIA_BUCKET"], Key=item["path"])
-            table.delete_item(Key={"pk": item["pk"], "sk": item["sk"]})
+        expired_items.extend(page.get("Items", []))
         start = page.get("LastEvaluatedKey")
         if not start:
             break
         query_args["ExclusiveStartKey"] = start
-    return deleted_messages
+    expired_room_ids = set()
+    for item in expired_items:
+        if item.get("entity") != "room" or item.get("id") == "global":
+            continue
+        expired_room_ids.add(item["id"])
+        deleted_messages += purge_room(item)
+        deleted_rooms += 1
+    for item in expired_items:
+        room_id = item.get("room_id")
+        if room_id in expired_room_ids and item.get("entity") in ("message", "media"):
+            continue
+        if item.get("entity") == "message":
+            media_path = item.get("media_path")
+            if media_path:
+                s3.delete_object(Bucket=os.environ["MEDIA_BUCKET"], Key=media_path)
+                table.delete_item(Key={"pk": f"MEDIA#{media_path}", "sk": "META"})
+            for reaction in table.query(
+                KeyConditionExpression=Key("pk").eq(f"MESSAGE#{item['id']}") & Key("sk").begins_with("REACTION#")
+            ).get("Items", []):
+                table.delete_item(Key={"pk": reaction["pk"], "sk": reaction["sk"]})
+            deleted_messages += 1
+        elif item.get("entity") == "media":
+            s3.delete_object(Bucket=os.environ["MEDIA_BUCKET"], Key=item["path"])
+        table.delete_item(Key={"pk": item["pk"], "sk": item["sk"]})
+    return {"deletedMessages": deleted_messages, "deletedRooms": deleted_rooms}
 
 
 def lambda_handler(event, context):
     if event.get("source") == "aws.events":
-        return {"deletedMessages": purge_expired()}
+        return purge_expired()
     if "authorizationToken" in event and "requestContext" in event:
         return lambda_authorizer(event)
     try:
@@ -1163,5 +1424,6 @@ def lambda_handler(event, context):
     except Exception:
         log.exception("Chat API request failed")
         return response(500, {"error": "The chat service had a problem. Try again."})
+
 
 

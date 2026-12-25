@@ -22,7 +22,7 @@
 - [Plan an anime club discussion](https://usaanimeclub.com/guides/plan-anime-club-discussion/): Set a useful room topic, schedule, spoiler boundary, prompts, and inclusive discussion flow.
 - [Keep an anime group chat active](https://usaanimeclub.com/guides/keep-anime-group-chat-active/): Build a low-pressure rhythm with clear topics, welcoming replies, and healthy conversation pace.
 - [Finding or creating a group](https://usaanimeclub.com/guides/#find-a-group): How public and private anime group rooms work.
-- [Episode boundaries and chat history](https://usaanimeclub.com/guides/#spoilers-and-history): Practical labels for plot details and the 12-hour Global Chat / 24-hour group message windows.
+- [Episode boundaries and chat history](https://usaanimeclub.com/guides/#spoilers-and-history): Practical labels for plot details and the 12-hour Global Chat message window and 24-hour lifetime of groups and their content.
 
 ## Product facts
 
@@ -30,7 +30,7 @@
 - Public groups can be browsed and joined. Private groups require an invite link or code and are not listed in the public directory.
 - Pasting a valid private invite link into group search previews the group before joining; only people with that invite link can see the preview.
 - Chat supports text, the full standard Unicode emoji catalog, message replies, emoji reactions, PNG, JPEG, WebP, and GIF attachments up to 6 MB.
-- Global Chat messages and attached media are available for 12 hours; public and private group messages and media are available for 24 hours, then removed.
+- Global Chat messages and attached media are available for 12 hours. Each public or private group, its messages, and media expire 24 hours after the group is created.
 - User reports are retained for up to 30 days for moderator review, then removed.
 - The service is for visitors aged 13 and older.
 - There is no external GIF search catalog; GIFs are uploaded from a visitor's device.
@@ -45,4 +45,5 @@
 ## Source
 
 - [GitHub repository](https://github.com/satyaprasadwork-dotcom/usaanimeclub): Public source code for the site and its chat backend.
+
 

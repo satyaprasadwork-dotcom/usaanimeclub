@@ -28,15 +28,15 @@
       <nav class="guides-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li aria-current="page">Privacy Policy</li></ol></nav>
       <div class="guides-kicker">CLEAR BY DESIGN</div><h1>Privacy policy, in plain language.</h1>
       <p class="policy-lede">USA Anime Club is a guest chat service. You do not need to give us an email address to join. Your display name and chat activity are tied to a random guest session stored in this browser.</p>
-      <p class="policy-updated">Last updated: December 24, 2026</p>
+      <p class="policy-updated">Last updated: December 25, 2026</p>
       <section class="policy-section"><h2>What the service stores</h2><ul>
         <li>Your random guest ID, chosen display name, and group memberships. Ad providers may set or read cookies and use device identifiers to deliver and measure ads.</li>
-        <li>Messages, reactions, and uploaded images or GIFs associated with your guest ID. Global Chat messages and attached media are available for 12 hours; public and private group messages and media are available for 24 hours, then removed.</li>
+        <li>Messages, reactions, and uploaded images or GIFs associated with your guest ID. Global Chat messages and attached media are available for 12 hours. Each public or private group, its messages, and media expire 24 hours after the group is created.</li>
         <li>Reports you send, including your guest ID and display name, reason, and reported message ID. Reports are available to moderators for up to 30 days, then removed.</li>
         <li>Short-lived room presence records, which stop counting after 90 seconds.</li>
-        <li>Private invite records for up to seven days, subject to their 50-use limit.</li>
+        <li>Private invite records last until their group expires, within 24 hours of group creation, or until the invite reaches its 50-use limit.</li>
       </ul><p>We use Google Analytics and Microsoft Clarity to understand site use. These services may receive browser, device, page, and interaction information under their own terms. Google AdSense may use cookies or similar identifiers to serve and measure ads; Google and its advertising partners process that information under their own privacy terms. You can review or manage ad personalization in your Google account. AWS and Hostinger process service and hosting data needed to run the site.</p></section>
-      <section class="policy-section"><h2>Export or delete your guest data</h2><p>Use these controls in the same browser where you chat. An export includes your profile, room memberships, active invite links you created, reports you submitted, and messages still available in the 12-hour Global Chat or 24-hour group retention window. Deletion removes your profile, memberships, active invite links, authored messages and attachments, reactions, and reports you submitted. Rooms you created can remain for their members; their creator label changes to “deleted guest”. Reports from other people may remain for up to 30 days for moderator review.</p>
+      <section class="policy-section"><h2>Export or delete your guest data</h2><p>Use these controls in the same browser where you chat. An export includes your profile, room memberships, active invite links you created, reports you submitted, and messages still available in Global Chat or in groups before they expire. Deletion removes your profile, memberships, active invite links, authored messages and attachments, reactions, and reports you submitted. Groups you created expire 24 hours after creation, even if your guest profile is deleted. Their creator label changes to “deleted guest” until the group expires. Reports from other people may remain for up to 30 days for moderator review.</p>
         <div class="data-tools">
           <div class="data-tool"><h3>Download a copy</h3><p>The file is generated in this browser as JSON.</p><button class="primary-button" id="exportData" type="button">Download my data</button><p class="data-tool-status" id="exportStatus" role="status"></p></div>
           <div class="data-tool data-tool-danger"><h3>Delete guest data</h3><p>This removes the data tied to this browser’s current guest session and signs it out.</p><button class="secondary-button" id="deleteData" type="button">Delete my guest data</button><p class="data-tool-status" id="deleteStatus" role="status"></p></div>
@@ -195,4 +195,5 @@
   </footer>
   </body>
 </html>
+
 

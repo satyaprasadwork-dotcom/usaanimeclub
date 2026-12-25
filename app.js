@@ -71,8 +71,21 @@
   function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]); }
   function formatTime(value) { return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(value)); }
   function currentRoom() { return state.rooms.find(room => String(room.id) === String(state.activeRoomId)) || null; }
-  function isGlobalRoom(room) { return !room || room.isMain || room.slug === "global" || String(room.id) === "global"; }
+  function isGlobalRoom(room) { return !room || room.isMain || String(room.id) === "global"; }
   function messageRetentionHours(room = currentRoom()) { return isGlobalRoom(room) ? 12 : 24; }
+  function roomExpiryLabel(room) {
+    const expiry = Number(room?.expires_at);
+    if (!Number.isFinite(expiry) || expiry <= 0) return "Group expires 24 hours after creation";
+    const minutesLeft = Math.max(0, Math.ceil((expiry * 1000 - Date.now()) / 60000));
+    if (!minutesLeft) return "Expiring";
+    const hours = Math.floor(minutesLeft / 60);
+    const minutes = minutesLeft % 60;
+    return hours ? `Expires in ${hours}h ${minutes}m` : `Expires in ${minutes}m`;
+  }
+  function roomHasExpired(room, now = Date.now()) {
+    const expiry = Number(room?.expires_at);
+    return !isGlobalRoom(room) && Number.isFinite(expiry) && expiry > 0 && expiry * 1000 <= now;
+  }
   function messageRetentionMs(roomId = state.activeRoomId) {
     const room = state.rooms.find(item => String(item.id) === String(roomId)) || null;
     return isGlobalRoom(room) ? GLOBAL_HISTORY_MS : GROUP_HISTORY_MS;
@@ -231,7 +244,7 @@
   function hash(value) { let result = 0; for (const char of String(value)) result = ((result << 5) - result + char.charCodeAt(0)) | 0; return result; }
 
   function renderRoomList() {
-    const visible = state.rooms.filter(room => room.id !== "global" && !room.isMain && room.isMember).slice(0, 9);
+    const visible = state.rooms.filter(room => room.id !== "global" && !room.isMain && room.isMember && !roomHasExpired(room)).slice(0, 9);
     els.roomList.innerHTML = visible.length
       ? visible.map(room => `<button class="room-item ${String(room.id) === String(state.activeRoomId) ? "is-active" : ""}" type="button" data-room="${escapeHtml(room.id)}"><span class="room-item-icon" style="--room-color:${escapeHtml(room.color || "#e8e2ff")}">${escapeHtml(room.name.trim().charAt(0).toUpperCase())}</span><span class="room-item-name">${escapeHtml(room.name)}</span>${room.visibility === "private" ? `<span class="room-item-lock" aria-label="Private">●</span>` : ""}</button>`).join("")
       : `<div class="room-list-empty">Your joined groups show up here.</div>`;
@@ -262,7 +275,9 @@
     els.heroOnline.textContent = online;
     els.topOnline.textContent = online;
     els.roomPrivacy.textContent = room.visibility === "private" ? "Private" : "Public";
-    if (els.expireNote) els.expireNote.textContent = `Messages disappear after ${messageRetentionHours(room)} hours`;
+    if (els.expireNote) els.expireNote.textContent = isGlobalRoom(room)
+      ? "Messages disappear after 12 hours"
+      : "This group and its content expire 24 hours after creation";
     renderRoomList();
     renderSuggestedRooms();
   }
@@ -332,7 +347,10 @@
   function renderRoomInfo() {
     const room = currentRoom();
     const groupId = room.id === "global" || room.isMain ? "" : `<button class="copy-room-id" type="button" data-copy-room-id="${escapeHtml(room.id)}">Copy group ID <span>↗</span></button>`;
-    return `<div class="room-info-panel"><span class="room-info-emoji">${escapeHtml(room.emoji || "#")}</span><h2>${escapeHtml(room.name)}</h2><p>${escapeHtml(room.description || "A welcoming space for fans.")}</p><div class="room-info-tags"><span>${escapeHtml(room.topic || "Anime")}</span><span>${room.visibility === "private" ? "Invite only" : "Open to everyone"}</span></div>${groupId}<div class="room-info-retention"><strong>Messages and attachments disappear after ${messageRetentionHours(room)} hours.</strong></div></div>`;
+    const retention = isGlobalRoom(room)
+      ? "Messages and attachments disappear after 12 hours."
+      : "This group, its messages, and its attachments expire 24 hours after creation.";
+    return `<div class="room-info-panel"><span class="room-info-emoji">${escapeHtml(room.emoji || "#")}</span><h2>${escapeHtml(room.name)}</h2><p>${escapeHtml(room.description || "A welcoming space for fans.")}</p><div class="room-info-tags"><span>${escapeHtml(room.topic || "Anime")}</span><span>${room.visibility === "private" ? "Invite only" : "Open to everyone"}</span></div>${groupId}<div class="room-info-retention"><strong>${retention}</strong></div></div>`;
   }
 
   function renderMessages(scrollToBottom = true) {
@@ -361,7 +379,7 @@
   }
 
   function renderSuggestedRooms() {
-    const choices = state.rooms.filter(room => room.id !== state.activeRoomId && room.id !== "global" && room.visibility === "public").slice(0, 3);
+    const choices = state.rooms.filter(room => room.id !== state.activeRoomId && room.id !== "global" && room.visibility === "public" && !roomHasExpired(room)).slice(0, 3);
     els.suggestedRooms.innerHTML = choices.length
       ? choices.map(room => `<button class="suggestion-room" type="button" data-room="${escapeHtml(room.id)}"><span class="suggestion-art" style="--room-color:${escapeHtml(room.color || "#e8e2ff")}">${escapeHtml(room.name.trim().charAt(0).toUpperCase())}</span><span class="suggestion-copy"><strong>${escapeHtml(room.name)}</strong><small>${escapeHtml(room.topic || "Anime")} · Public group</small></span><span class="suggestion-live">↗</span></button>`).join("")
       : `<div class="suggestions-empty">No public groups yet. Create one and start the conversation.</div>`;
@@ -379,6 +397,7 @@
       : invitePreview?.room?.id ? String(invitePreview.room.id).toLowerCase() : "";
     let rooms = state.rooms.filter(room => {
       if (room.id === "global" || room.isMain) return false;
+      if (roomHasExpired(room)) return false;
       if (room.visibility === "private" && !room.isMember) return false;
       const matchesCategory = state.groupFilter === "All" || room.visibility === state.groupFilter.toLowerCase();
       const roomId = String(room.id).toLowerCase();
@@ -396,9 +415,11 @@
       const isInvitePreview = Boolean(room.isInvitePreview);
       const isActive = String(room.id) === String(state.activeRoomId);
       const actionText = isInvitePreview ? "Join group ↗" : room.isMember ? (isActive ? "You’re here ✓" : "Open ↗") : "Join group ↗";
-      const actionLabel = isInvitePreview ? `Join private group: ${room.name}` : room.isMember ? (isActive ? `Current group: ${room.name}` : `Open group: ${room.name}`) : `Join group: ${room.name}`;
+      const expiryText = roomExpiryLabel(room);
+      const actionDescription = isInvitePreview ? `Join private group: ${room.name}` : room.isMember ? (isActive ? `Current group: ${room.name}` : `Open group: ${room.name}`) : `Join group: ${room.name}`;
+      const actionLabel = `${actionDescription}. ${expiryText}.`;
       const cardTarget = isInvitePreview ? `data-card-invite="${escapeHtml(room.inviteCode)}"` : `data-card-room="${escapeHtml(room.id)}"`;
-      return `<article class="room-card" role="button" tabindex="0" ${cardTarget} aria-label="${escapeHtml(actionLabel)}"><div class="room-card-top"><span class="room-card-art" style="--tile:${escapeHtml(room.color || "#f4e8ff")}">${escapeHtml(room.emoji || "✦")}</span><span class="room-card-count">${room.visibility === "private" ? "Private" : "Public"}</span></div><h3>${escapeHtml(room.name)}</h3><p>${escapeHtml(room.description || "Find your people and talk about the things you love.")}</p><div class="room-card-bottom"><span class="topic-chip">${escapeHtml(room.topic || "Anime")}</span><span class="join-room-button" aria-hidden="true">${actionText}</span></div></article>`;
+      return `<article class="room-card" role="button" tabindex="0" ${cardTarget} aria-label="${escapeHtml(actionLabel)}"><div class="room-card-top"><span class="room-card-art" style="--tile:${escapeHtml(room.color || "#f4e8ff")}">${escapeHtml(room.emoji || "✦")}</span><span class="room-card-count">${room.visibility === "private" ? "Private" : "Public"}</span></div><h3>${escapeHtml(room.name)}</h3><p>${escapeHtml(room.description || "Find your people and talk about the things you love.")}</p><div class="room-card-bottom"><span class="topic-chip">${escapeHtml(room.topic || "Anime")} · 24h group</span><span class="join-room-button" aria-hidden="true">${actionText}</span></div><small class="room-card-expiry">${expiryText}</small></article>`;
     }).join("") : invitePreview?.status === "loading"
       ? `<div class="empty-directory"><span>✦</span><strong>Looking up this invite…</strong><small>Checking for an available private group.</small></div>`
       : invitePreview?.status === "error"
@@ -446,6 +467,36 @@
     }, 300);
   }
 
+  function expireLocalRooms() {
+    const expired = state.rooms.filter(room => roomHasExpired(room));
+    if (!expired.length) return;
+    const activeExpired = expired.some(room => String(room.id) === String(state.activeRoomId));
+    state.rooms = state.rooms.filter(room => !roomHasExpired(room));
+    const global = state.rooms.find(room => isGlobalRoom(room));
+    if (activeExpired && global) {
+      showToast("This group expired. Returning to Global Chat.");
+      if (!els.chatView.classList.contains("hidden")) {
+        state.activeRoomId = global.id;
+        syncRoomUrl(global);
+        renderRoomHeader();
+        renderMessages(false);
+        void setActiveRoom(global.id);
+      } else {
+        if (state.livePollTimer) clearInterval(state.livePollTimer);
+        state.livePollTimer = null;
+        for (const channel of state.activeChannels) void state.chat?.removeChannel(channel);
+        state.activeChannels = [];
+        state.activeRoomId = global.id;
+        syncRoomUrl(global);
+        renderRoomHeader();
+      }
+    } else {
+      renderRoomList();
+      renderSuggestedRooms();
+    }
+    if (!els.directoryView.classList.contains("hidden")) renderDirectory();
+  }
+
   function openDirectory() {
     state.showInfo = false;
     els.chatView.classList.add("hidden");
@@ -483,7 +534,7 @@
     state.showInfo = false;
     els.chatView.classList.remove("hidden");
     els.directoryView.classList.add("hidden");
-    const isGlobalRoom = room.isMain || room.slug === "global" || String(room.id) === "global";
+    const isGlobalRoom = room.isMain || String(room.id) === "global";
     document.querySelectorAll(".nav-item").forEach(button => button.classList.toggle("is-active", button.dataset.view === "live" && isGlobalRoom));
     renderRoomHeader();
     if (state.chat) await loadLiveMessages(room.id);
@@ -579,13 +630,13 @@
     const { data: memberships, error: membershipError } = await state.chat.from("room_members").select("room_id");
     if (membershipError) throw membershipError;
     connectionStep = "room list request";
-    const { data, error } = await state.chat.from("rooms").select("id,slug,name,description,topic,visibility,created_by").order("created_at", { ascending: true });
+    const { data, error } = await state.chat.from("rooms").select("id,slug,name,description,topic,visibility,created_by,expires_at,is_main").order("created_at", { ascending: true });
     if (error) throw error;
     if (!data?.length) throw new Error("No chat rooms are available. Apply the chat migration first.");
     const joined = new Set((memberships || []).map(row => String(row.room_id)));
-    state.rooms = data.map((room, index) => ({ ...room, emoji: emojiFor(room.topic, room.slug), color: palettes[index % palettes.length], online: 0, isMain: room.slug === "global", isMember: joined.has(String(room.id)) }));
-    if (!state.rooms.some(room => room.slug === "global")) throw new Error("Global Chat has not been created yet. Apply the chat migration first.");
-    if (!state.rooms.some(room => String(room.id) === String(state.activeRoomId))) state.activeRoomId = state.rooms.find(room => room.slug === "global")?.id || state.rooms[0].id;
+    state.rooms = data.map((room, index) => ({ ...room, emoji: emojiFor(room.topic, room.slug), color: palettes[index % palettes.length], online: 0, isMain: Boolean(room.is_main) || String(room.id) === "global", isMember: joined.has(String(room.id)) }));
+    if (!state.rooms.some(room => isGlobalRoom(room))) throw new Error("Global Chat has not been created yet. Apply the chat migration first.");
+    if (!state.rooms.some(room => String(room.id) === String(state.activeRoomId))) state.activeRoomId = state.rooms.find(room => isGlobalRoom(room))?.id || state.rooms[0].id;
     renderRoomHeader();
   }
 
@@ -863,7 +914,7 @@
     if (sharedReference?.kind === "invite" || sharedReference?.kind === "room") {
       await openSharedGroupLink();
     } else {
-      const globalRoom = state.rooms.find(room => room.isMain || room.slug === "global");
+      const globalRoom = state.rooms.find(room => isGlobalRoom(room));
       if (globalRoom) await setActiveRoom(globalRoom.id);
     }
     return true;
@@ -1291,7 +1342,7 @@
       event.preventDefault();
       void setActiveRoom(roomCard.dataset.cardRoom);
     });
-    document.querySelectorAll(".nav-item[data-view]").forEach(button => button.addEventListener("click", () => button.dataset.view === "live" ? setActiveRoom(state.rooms.find(room => room.slug === "global")?.id || state.activeRoomId) : openDirectory()));
+    document.querySelectorAll(".nav-item[data-view]").forEach(button => button.addEventListener("click", () => button.dataset.view === "live" ? setActiveRoom(state.rooms.find(room => isGlobalRoom(room))?.id || state.activeRoomId) : openDirectory()));
     els.nameSuggestions.addEventListener("click", event => { const pick = event.target.closest("[data-name]"); if (!pick) return; els.nameInput.value = pick.dataset.name; document.querySelectorAll(".name-pick").forEach(button => button.classList.toggle("selected", button === pick)); });
     $("#refreshNames").addEventListener("click", renderNameSuggestions);
     $("#nameForm").addEventListener("submit", event => { event.preventDefault(); claimName(els.nameInput.value || state.nameChoices[0]); });
@@ -1411,7 +1462,7 @@
         const activeRoom = state.rooms.find(room => String(room.id) === String(state.activeRoomId));
         const roomToResume = activeRoom && (activeRoom.visibility !== "private" || activeRoom.isMember)
           ? activeRoom
-          : state.rooms.find(room => room.slug === "global");
+          : state.rooms.find(room => isGlobalRoom(room));
         if (roomToResume) await setActiveRoom(roomToResume.id);
       } else {
         await renderNameSuggestions();
@@ -1428,7 +1479,7 @@
       if (sharedReference?.kind === "invite" || sharedReference?.kind === "room") {
         await openSharedGroupLink();
       } else {
-        await setActiveRoom(state.rooms.find(room => room.slug === "global")?.id || state.activeRoomId);
+        await setActiveRoom(state.rooms.find(room => isGlobalRoom(room))?.id || state.activeRoomId);
       }
     } else {
       await renderNameSuggestions();
@@ -1442,6 +1493,7 @@
     if (!state.housekeepingTimer) state.housekeepingTimer = setInterval(() => {
       for (const [roomId, rows] of Object.entries(state.messages)) state.messages[roomId] = rows.filter(row => Date.now() - new Date(row.created_at).getTime() < messageRetentionMs(roomId));
       cleanupExpiredMediaUrls();
+      expireLocalRooms();
       if (!state.showInfo) renderMessages(false);
     }, 60_000);
   }
@@ -1459,5 +1511,6 @@
 
   boot();
 })();
+
 
 
