@@ -257,7 +257,12 @@
       const matchesQuery = !query || `${room.name} ${room.description} ${room.topic}`.toLowerCase().includes(query);
       return matchesCategory && matchesQuery;
     });
-    els.roomGrid.innerHTML = rooms.length ? rooms.map(room => `<article class="room-card"><div class="room-card-top"><span class="room-card-art" style="--tile:${escapeHtml(room.color || "#f4e8ff")}">${escapeHtml(room.emoji || "✦")}</span><span class="room-card-count">${room.visibility === "private" ? "Private" : "Public"}</span></div><h3>${escapeHtml(room.name)}</h3><p>${escapeHtml(room.description || "Find your people and talk about the things you love.")}</p><div class="room-card-bottom"><span class="topic-chip">${escapeHtml(room.topic || "Anime")}</span><button class="join-room-button" type="button" data-room="${escapeHtml(room.id)}">${room.isMember ? (String(room.id) === String(state.activeRoomId) ? "You’re here ✓" : "Open ↗") : "Join group ↗"}</button></div></article>`).join("") : `<div class="empty-directory"><span>✦</span><strong>No public groups yet.</strong><small>Create a group and invite people who share your fandom.</small></div>`;
+    els.roomGrid.innerHTML = rooms.length ? rooms.map(room => {
+      const isActive = String(room.id) === String(state.activeRoomId);
+      const actionText = room.isMember ? (isActive ? "You’re here ✓" : "Open ↗") : "Join group ↗";
+      const actionLabel = room.isMember ? (isActive ? `Current group: ${room.name}` : `Open group: ${room.name}`) : `Join group: ${room.name}`;
+      return `<article class="room-card" role="button" tabindex="0" data-card-room="${escapeHtml(room.id)}" aria-label="${escapeHtml(actionLabel)}"><div class="room-card-top"><span class="room-card-art" style="--tile:${escapeHtml(room.color || "#f4e8ff")}">${escapeHtml(room.emoji || "✦")}</span><span class="room-card-count">${room.visibility === "private" ? "Private" : "Public"}</span></div><h3>${escapeHtml(room.name)}</h3><p>${escapeHtml(room.description || "Find your people and talk about the things you love.")}</p><div class="room-card-bottom"><span class="topic-chip">${escapeHtml(room.topic || "Anime")}</span><span class="join-room-button" aria-hidden="true">${actionText}</span></div></article>`;
+    }).join("") : `<div class="empty-directory"><span>✦</span><strong>No public groups yet.</strong><small>Create a group and invite people who share your fandom.</small></div>`;
     const heading = $("#directoryHeading");
     if (heading) heading.textContent = `${state.groupFilter} groups`;
   }
@@ -934,14 +939,22 @@
         void initChatBackend();
         return;
       }
+      const roomCard = event.target.closest("[data-card-room]");
+      if (roomCard) { void setActiveRoom(roomCard.dataset.cardRoom); return; }
       const roomButton = event.target.closest("[data-room]");
-      if (roomButton) { setActiveRoom(roomButton.dataset.room); return; }
+      if (roomButton) { void setActiveRoom(roomButton.dataset.room); return; }
       const close = event.target.closest("[data-close]");
       if (close) { closeModal(document.getElementById(close.dataset.close)); return; }
       const copyId = event.target.closest("[data-copy-room-id]");
       if (copyId) copyText(copyId.dataset.copyRoomId, `Group ID copied: ${copyId.dataset.copyRoomId}`);
     });
     els.messages.addEventListener("click", handleMessageClick);
+    els.roomGrid.addEventListener("keydown", event => {
+      const roomCard = event.target.closest("[data-card-room]");
+      if (!roomCard || (event.key !== "Enter" && event.key !== " ")) return;
+      event.preventDefault();
+      void setActiveRoom(roomCard.dataset.cardRoom);
+    });
     document.querySelectorAll(".nav-item[data-view]").forEach(button => button.addEventListener("click", () => button.dataset.view === "live" ? setActiveRoom(state.rooms.find(room => room.slug === "global")?.id || state.activeRoomId) : openDirectory()));
     els.nameSuggestions.addEventListener("click", event => { const pick = event.target.closest("[data-name]"); if (!pick) return; els.nameInput.value = pick.dataset.name; document.querySelectorAll(".name-pick").forEach(button => button.classList.toggle("selected", button === pick)); });
     $("#refreshNames").addEventListener("click", renderNameSuggestions);
