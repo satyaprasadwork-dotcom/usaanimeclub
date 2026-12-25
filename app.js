@@ -296,7 +296,8 @@
     state.showInfo = false;
     els.chatView.classList.remove("hidden");
     els.directoryView.classList.add("hidden");
-    document.querySelectorAll(".nav-item").forEach(button => button.classList.toggle("is-active", button.dataset.view === "live"));
+    const isGlobalRoom = room.isMain || room.slug === "global" || String(room.id) === "global";
+    document.querySelectorAll(".nav-item").forEach(button => button.classList.toggle("is-active", button.dataset.view === "live" && isGlobalRoom));
     renderRoomHeader();
     if (state.chat) await loadLiveMessages(room.id);
     else renderMessages();
