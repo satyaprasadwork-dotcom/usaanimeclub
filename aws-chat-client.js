@@ -245,6 +245,7 @@
         else if (name === "join_public_room") data = await call("/api/rooms/" + encodeURIComponent(args.p_room_id) + "/join", { method: "POST", body: {} });
         else if (name === "create_room") data = await call("/api/rooms", { method: "POST", body: { name: args.p_name, description: args.p_description, topic: args.p_topic, visibility: args.p_visibility } });
         else if (name === "join_private_room") data = await call("/api/invites/join", { method: "POST", body: { invite_code: args.p_invite_code } });
+        else if (name === "preview_private_room") data = (await call("/api/invites/preview", { method: "POST", body: { invite_code: args.p_invite_code } })).room;
         else if (name === "send_message") data = (await call("/api/rooms/" + encodeURIComponent(args.p_room_id) + "/messages", { method: "POST", body: { body: args.p_body, is_spoiler: args.p_is_spoiler, media_path: args.p_media_path, media_kind: args.p_media_kind, reply_to_id: args.p_reply_to_id } })).message;
         else if (name === "toggle_message_reaction") data = (await call("/api/messages/" + encodeURIComponent(args.p_message_id) + "/reactions", { method: "POST", body: { emoji: args.p_emoji } })).reactions;
         else if (name === "report_message") data = await call("/api/messages/" + encodeURIComponent(args.p_message_id) + "/report", { method: "POST", body: { reason: args.p_reason } });
