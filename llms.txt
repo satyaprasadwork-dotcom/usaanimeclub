@@ -28,6 +28,7 @@
 
 - The site provides one Global Chat and user-created public or private group rooms.
 - Public groups can be browsed and joined. Private groups require an invite link or code and are not listed in the public directory.
+- Pasting a valid private invite link into group search previews the group before joining; only people with that invite link can see the preview.
 - Chat supports text, the full standard Unicode emoji catalog, message replies, emoji reactions, PNG, JPEG, WebP, and GIF attachments up to 6 MB.
 - Messages and attached media are available for 12 hours, then removed.
 - User reports are retained for up to 30 days for moderator review, then removed.
