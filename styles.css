@@ -524,14 +524,15 @@ body::before {
 .reply-preview > div { display:grid; min-width:0; flex:1; gap:2px; }
 .reply-preview strong { color:var(--violet-deep); font-size:10px; }
 .reply-preview span:last-child { overflow:hidden; color:var(--muted); font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
-.emoji-picker { position:fixed; z-index:20; right:auto; bottom:auto; width:min(390px,calc(100vw - 20px)); max-height:min(430px,calc(100vh - 24px)); padding:14px; overflow:hidden; border:1px solid #dfcffb; border-radius:18px; background:linear-gradient(150deg,#fff,#fff8fd 54%,#f5f0ff); box-shadow:0 22px 70px rgba(42,18,76,.23); }
+.emoji-picker { position:fixed; z-index:20; right:auto; bottom:auto; display:flex; flex-direction:column; width:min(390px,calc(100vw - 20px)); max-height:min(430px,calc(100vh - 24px)); padding:14px; overflow:hidden; border:1px solid #dfcffb; border-radius:18px; background:linear-gradient(150deg,#fff,#fff8fd 54%,#f5f0ff); box-shadow:0 22px 70px rgba(42,18,76,.23); }
 .emoji-picker-heading { display:flex; justify-content:space-between; margin:0 0 10px 2px; color:var(--plum); font-size:12px; letter-spacing:.01em; text-transform:none; }
 .emoji-search { width:100%; height:38px; padding:0 12px; border:1px solid #e3d8ee; border-radius:10px; color:var(--ink); background:white; }
 .emoji-categories { display:flex; gap:6px; margin:10px 0; overflow-x:auto; scrollbar-width:thin; }
 .emoji-category { flex:0 0 auto; padding:6px 10px; border:1px solid #e5d9f2; border-radius:999px; color:#6f5e82; background:white; font-size:11px; font-weight:700; }
 .emoji-category.is-active { border-color:var(--violet); color:white; background:var(--violet); }
-.emoji-grid { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); max-height:220px; gap:2px; overflow:auto; overscroll-behavior:contain; }
-.emoji-grid button { min-height:37px; font-size:23px; }
+.emoji-grid { display:grid; flex:1 1 auto; grid-template-columns:repeat(8,minmax(0,1fr)); min-height:54px; max-height:min(220px,42vh); gap:2px; overflow:auto; overscroll-behavior:contain; }
+.emoji-grid button { min-height:37px; font-size:23px; line-height:1; font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif; }
+#messageInput,.message-body,.reaction { font-family:"DM Sans","Avenir Next",Avenir,"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif; }
 .emoji-grid button:hover { background:#f0e5ff; }
 .emoji-count { min-height:17px; margin-top:6px; color:var(--muted); font-size:10px; text-align:right; }
 .site-footer.footer-rich { width:min(100% - 48px,1180px); max-width:none; margin:40px auto 24px; padding:25px 28px 17px; display:block; overflow:hidden; border-radius:22px 22px 8px 22px; color:#f7f0ff; background:radial-gradient(circle at 88% 0%,rgba(255,79,163,.28),transparent 34%),linear-gradient(120deg,#24103e,#34205a 58%,#402166); box-shadow:0 18px 50px rgba(42,18,76,.16); font-size:13px; }
