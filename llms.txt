@@ -8,7 +8,7 @@
 - [About us](https://usaanimeclub.com/about/): What USA Anime Club is and how its guest chat and group rooms work.
 - [Contact us](https://usaanimeclub.com/contact/): Contact details for questions, privacy help, and community concerns.
 - [Disclaimer](https://usaanimeclub.com/disclaimer/): Notes about fan information, member posts, and service availability.
-- [Chat guides](https://usaanimeclub.com/guides/): Instructions for joining rooms, sharing invites, sending images or GIFs, marking spoilers, and reading recent history.
+- [Chat guides](https://usaanimeclub.com/guides/): Instructions for joining rooms, sharing invites, sending images or GIFs, labeling plot details, and reading recent history.
 - [Watch-party chat guide](https://usaanimeclub.com/guides/watch-party/): Room setup, invite rules, and spoiler boundaries for a shared watch night.
 - [Spoiler-safe chat guide](https://usaanimeclub.com/guides/spoiler-chat/): Practical room and message habits for fans watching at different speeds.
 - [Privacy policy](https://usaanimeclub.com/privacy/): Guest data, analytics, retention, export, and deletion controls.
@@ -33,6 +33,7 @@
 - User reports are retained for up to 30 days for moderator review, then removed.
 - The service is for visitors aged 13 and older.
 - There is no external GIF search catalog; GIFs are uploaded from a visitor's device.
+- The chat has no spoiler-cover control; label plot details with a series and episode range.
 
 ## Content boundaries
 
