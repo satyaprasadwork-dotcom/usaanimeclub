@@ -69,6 +69,7 @@
     constructor(name) {
       this.name = name; this.closed = false; this.messageCallback = null; this.presenceCallback = null;
       this.socket = null; this.reconnectTimer = null; this.presenceTimer = null; this.heartbeatTimer = null;
+      this.handshakeTimer = null; this.subscribed = false;
       this.retry = 0; this.status = () => {};
       this.id = crypto.randomUUID().replace(/-/g, ""); this.presence = {};
     }
@@ -94,16 +95,31 @@
       const url = "wss://" + apiId + ".appsync-realtime-api." + region + ".amazonaws.com/event/realtime";
       const ws = new WebSocket(url, ["aws-appsync-event-ws", "header-" + auth]);
       this.socket = ws;
-      ws.onopen = () => ws.send(JSON.stringify({ type: "connection_init" }));
+      const armHandshakeTimeout = () => {
+        clearTimeout(this.handshakeTimer);
+        this.handshakeTimer = setTimeout(() => {
+          if (this.closed || this.subscribed || this.socket !== ws) return;
+          this.status("TIMED_OUT");
+          try { ws.close(4002, "Realtime handshake timed out"); } catch { /* reconnect loop will recover */ }
+        }, 8000);
+      };
+      armHandshakeTimeout();
+      ws.onopen = () => {
+        armHandshakeTimeout();
+        ws.send(JSON.stringify({ type: "connection_init" }));
+      };
       ws.onmessage = event => {
         let msg;
         try { msg = JSON.parse(event.data); } catch { return; }
         if (msg.type === "connection_ack") {
+          armHandshakeTimeout();
           ws.send(JSON.stringify({
             type: "subscribe", id: this.id, channel: "/chat/" + this.name.slice(9),
             authorization: this.auth()
           }));
         } else if (msg.type === "subscribe_success") {
+          this.subscribed = true;
+          clearTimeout(this.handshakeTimer);
           this.retry = 0; this.status("SUBSCRIBED");
         } else if (msg.type === "subscribe_error" || msg.type === "broadcast_error") {
           this.status("CHANNEL_ERROR");
@@ -122,6 +138,8 @@
       };
       ws.onerror = () => { if (!this.closed) this.status("CHANNEL_ERROR"); };
       ws.onclose = () => {
+        clearTimeout(this.handshakeTimer);
+        this.subscribed = false;
         if (this.closed) return;
         this.status("TIMED_OUT");
         const wait = Math.min(15000, 500 * (2 ** Math.min(this.retry++, 5))) + Math.random() * 400;
