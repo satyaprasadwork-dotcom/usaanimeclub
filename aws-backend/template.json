@@ -444,7 +444,7 @@
                 "appsync:EventPublish"
               ],
               "Resource": {
-                "Fn::Sub": "arn:${AWS::Partition}:appsync:${AWS::Region}:${AWS::AccountId}:apis/${EventsApi}"
+                "Fn::Sub": "arn:${AWS::Partition}:appsync:${AWS::Region}:${AWS::AccountId}:apis/${EventsApi.ApiId}/channelNamespace/chat"
               }
             }
           ]

@@ -198,7 +198,6 @@
   function renderMessage(message) {
     const name = message.display_name || message.profile?.display_name || "Anime fan";
     const color = message.avatar_color || palettes[Math.abs(hash(name)) % palettes.length];
-    const reactions = message.reactions || {};
     let content;
     if (message.is_spoiler && !message.revealed) {
       content = `<div class="spoiler-card"><strong>Spoiler hidden</strong><button type="button" data-reveal="${escapeHtml(message.id)}">Show</button></div>`;
@@ -210,10 +209,52 @@
       content = `${safeBody ? `<div class="message-body ${message.is_spoiler ? "spoiler-reveal" : ""}">${safeBody}</div>` : ""}${media}`;
     }
     const badge = message.badge ? `<span class="message-badge">${escapeHtml(message.badge)}</span>` : "";
-    const reactionButtons = Object.entries(reactions).map(([emoji, count]) => `<button class="reaction" type="button" data-reaction="${escapeHtml(emoji)}" data-message="${escapeHtml(message.id)}">${escapeHtml(emoji)} <span>${count}</span></button>`).join("");
+    const reactionButtons = renderReactionButtons(message);
     const ownMessage = message.user_id && state.user && String(message.user_id) === String(state.user.id);
     const reply = message.reply_to ? `<button class="message-quote" type="button" data-quote-message="${escapeHtml(message.reply_to.id)}"><strong>↩ ${escapeHtml(message.reply_to.display_name || "Anime fan")}</strong><span>${escapeHtml(message.reply_to.is_spoiler ? "Spoiler message" : message.reply_to.body || (message.reply_to.media_kind ? "Shared media" : ""))}</span></button>` : "";
     return `<article class="chat-message ${ownMessage ? "from-me" : ""}" data-message-row="${escapeHtml(message.id)}"><span class="message-avatar" style="--avatar-bg:${escapeHtml(color)}">${escapeHtml(name.trim().charAt(0).toUpperCase() || "•")}</span><div class="message-main"><div class="message-head"><strong class="message-name">${escapeHtml(name)}</strong>${badge}<time class="message-time" datetime="${escapeHtml(message.created_at)}">${formatTime(message.created_at)}</time></div><div class="message-content-row"><div class="message-bubble">${reply}${content}</div><div class="message-actions"><button class="message-action" type="button" aria-label="Reply to message" data-reply="${escapeHtml(message.id)}">↩</button><button class="message-action" type="button" aria-label="Copy message" data-copy-message="${escapeHtml(message.id)}">⧉</button><button class="message-action" type="button" aria-label="Choose reaction" data-open-reactions="${escapeHtml(message.id)}">☺</button><button class="message-action" type="button" aria-label="React with a heart" data-quick-reaction="❤️" data-message="${escapeHtml(message.id)}">♡</button><button class="message-action" type="button" aria-label="Report message" data-report="${escapeHtml(message.id)}">···</button></div></div>${reactionButtons ? `<div class="message-reactions">${reactionButtons}</div>` : ""}</div></article>`;
+  }
+
+  function renderReactionButtons(message) {
+    return Object.entries(message.reactions || {}).map(([emoji, count]) => `<button class="reaction" type="button" data-reaction="${escapeHtml(emoji)}" data-message="${escapeHtml(message.id)}">${escapeHtml(emoji)} <span>${count}</span></button>`).join("");
+  }
+
+  function updateMessageReactions(message) {
+    const row = Array.from(els.messages.querySelectorAll("[data-message-row]"))
+      .find(element => element.dataset.messageRow === String(message.id));
+    if (!row) return false;
+    const html = renderReactionButtons(message);
+    let strip = row.querySelector(".message-reactions");
+    if (!html) {
+      strip?.remove();
+      return true;
+    }
+    if (!strip) {
+      strip = document.createElement("div");
+      strip.className = "message-reactions";
+      row.querySelector(".message-main")?.appendChild(strip);
+    }
+    strip.innerHTML = html;
+    return true;
+  }
+
+  function appendMessageToView(message) {
+    if (String(message.room_id) !== String(state.activeRoomId) || state.showInfo) return;
+    const container = els.messages;
+    const nearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 80;
+    const wasEmpty = Boolean(container.querySelector(".empty-chat, .service-state"));
+    if (wasEmpty) {
+      container.innerHTML = `<div class="day-divider"><span>THE LAST 12 HOURS</span></div>${renderMessage(message)}`;
+    } else {
+      if (!container.querySelector(".day-divider")) {
+        container.insertAdjacentHTML("afterbegin", '<div class="day-divider"><span>THE LAST 12 HOURS</span></div>');
+      }
+      container.insertAdjacentHTML("beforeend", renderMessage(message));
+    }
+    const rows = container.querySelectorAll("[data-message-row]");
+    if (rows.length > 100) rows[0].remove();
+    hydrateMediaImages();
+    if (nearBottom || wasEmpty) requestAnimationFrame(() => { container.scrollTop = container.scrollHeight; });
   }
 
   function renderRoomInfo() {
@@ -491,7 +532,7 @@
         const row = list.find(item => String(item.id) === String(payload.new?.id));
         if (row) {
           row.reactions = payload.new.reactions || {};
-          if (String(roomId) === String(state.activeRoomId)) renderMessages(false);
+          if (String(roomId) === String(state.activeRoomId)) updateMessageReactions(row);
         }
         return;
       }
@@ -541,13 +582,17 @@
     return JSON.stringify(value);
   }
 
-  function liveMessageChanged(existing, incoming) {
+  function liveMessageContentChanged(existing, incoming) {
     const fields = ["room_id", "user_id", "display_name", "avatar_color", "badge", "created_at", "body", "is_spoiler", "media_path", "media_kind"];
     if (fields.some(key => Object.prototype.hasOwnProperty.call(incoming, key) && existing[key] !== incoming[key])) return true;
-    if (Object.prototype.hasOwnProperty.call(incoming, "reactions") && stableJson(existing.reactions || {}) !== stableJson(incoming.reactions || {})) return true;
     if (Object.prototype.hasOwnProperty.call(incoming, "reply_to") && stableJson(existing.reply_to || null) !== stableJson(incoming.reply_to || null)) return true;
     if (incoming.profile?.display_name !== undefined && existing.profile?.display_name !== incoming.profile.display_name) return true;
     return false;
+  }
+
+  function liveMessageChanged(existing, incoming) {
+    if (liveMessageContentChanged(existing, incoming)) return true;
+    return Object.prototype.hasOwnProperty.call(incoming, "reactions") && stableJson(existing.reactions || {}) !== stableJson(incoming.reactions || {});
   }
 
   function upsertLiveMessage(message, render = true) {
@@ -555,9 +600,23 @@
     const existing = list.find(row => String(row.id) === String(message.id));
     if (existing) {
       if (!liveMessageChanged(existing, message)) return false;
+      const contentChanged = liveMessageContentChanged(existing, message);
       Object.assign(existing, message);
-    } else list.push(message);
-    if (render && String(message.room_id) === String(state.activeRoomId) && !state.showInfo) renderMessages(!existing);
+      if (render && String(message.room_id) === String(state.activeRoomId) && !state.showInfo) {
+        if (!contentChanged) updateMessageReactions(existing);
+        else {
+          const element = Array.from(els.messages.querySelectorAll("[data-message-row]"))
+            .find(row => row.dataset.messageRow === String(existing.id));
+          if (element) {
+            element.outerHTML = renderMessage(existing);
+            hydrateMediaImages();
+          } else renderMessages(false);
+        }
+      }
+      return true;
+    }
+    list.push(message);
+    if (render) appendMessageToView(message);
     return true;
   }
 
@@ -804,7 +863,7 @@
     state.chat.rpc("toggle_message_reaction", { p_message_id: messageId, p_emoji: emoji }).then(({ data, error }) => {
       if (error) { showToast("That reaction couldn’t be saved. Try again."); return; }
       message.reactions = data || {};
-      renderMessages(false);
+      updateMessageReactions(message);
     }).finally(() => { if (button?.isConnected) button.disabled = false; });
   }
 

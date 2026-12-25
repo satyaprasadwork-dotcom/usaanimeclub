@@ -16,6 +16,13 @@ class RestApiCorsTemplateTests(unittest.TestCase):
         self.assertEqual(variables["EVENTS_API_HTTP_HOST"], {"Fn::GetAtt": ["EventsApi", "Dns.Http"]})
         self.assertNotIn("EVENTS_API_ID", variables)
 
+    def test_event_publish_policy_targets_chat_namespace(self):
+        statement = self.resources["AppSyncPublishPolicy"]["Properties"]["PolicyDocument"]["Statement"][0]
+        self.assertEqual(
+            statement["Resource"],
+            {"Fn::Sub": "arn:${AWS::Partition}:appsync:${AWS::Region}:${AWS::AccountId}:apis/${EventsApi.ApiId}/channelNamespace/chat"},
+        )
+
     def test_options_uses_mock_integration_with_cors_headers(self):
         method = self.resources["RestOptionsMethod"]["Properties"]
         self.assertEqual(method["HttpMethod"], "OPTIONS")
