@@ -403,7 +403,7 @@ def clean_message(item):
         "display_name": item["display_name"], "body": item.get("body", ""),
         "is_spoiler": bool(item.get("is_spoiler")), "media_path": item.get("media_path"),
         "media_kind": item.get("media_kind"), "reactions": reactions,
-        "created_at": item["created_at"]
+        "reply_to": item.get("reply_to"), "created_at": item["created_at"]
     }
 
 
@@ -457,6 +457,19 @@ def send_message(room_id, user_id, data):
     body = str(data.get("body", "")).strip()
     media_path = data.get("media_path")
     media_kind = data.get("media_kind")
+    reply_to_id = str(data.get("reply_to_id") or "").strip()
+    reply_to = None
+    if reply_to_id:
+        parent = message_item_by_id(reply_to_id)
+        if not parent or parent.get("room_id") != room_id:
+            raise ChatError("That message is no longer available in this room.", 404)
+        reply_to = {
+            "id": parent["id"],
+            "display_name": parent.get("display_name", "Anime fan"),
+            "body": "Spoiler message" if parent.get("is_spoiler") else str(parent.get("body", ""))[:180],
+            "media_kind": parent.get("media_kind"),
+            "is_spoiler": bool(parent.get("is_spoiler"))
+        }
     if len(body) > 500 or (not body and not media_path):
         raise ChatError("Messages must be 1–500 characters or include an attachment.")
     if media_path and not str(media_path).startswith(f"{room_id}/{user_id}/"):
@@ -492,7 +505,7 @@ def send_message(room_id, user_id, data):
         "user_id": user_id, "display_name": profile["display_name"],
         "body": body, "is_spoiler": bool(data.get("is_spoiler")),
         "media_path": media_path, "media_kind": media_kind,
-        "reactions": {},
+        "reactions": {}, "reply_to": reply_to,
         "created_at": created, "expires_at": now_seconds + MESSAGE_TTL
     }
     table.put_item(Item=item)
