@@ -429,7 +429,11 @@
         return;
       }
       if (!error && String(roomId) === String(state.activeRoomId)) {
-        for (const message of data || []) upsertLiveMessage(message);
+        const distanceFromBottom = els.messages.scrollHeight - els.messages.scrollTop - els.messages.clientHeight;
+        const shouldStickToBottom = distanceFromBottom < 64;
+        let changed = false;
+        for (const message of data || []) changed = upsertLiveMessage(message, false) || changed;
+        if (changed) renderMessages(shouldStickToBottom);
       }
     } finally {
       state.livePollInFlight = false;
@@ -497,12 +501,32 @@
     });
   }
 
-  function upsertLiveMessage(message) {
+  function stableJson(value) {
+    if (Array.isArray(value)) return "[" + value.map(stableJson).join(",") + "]";
+    if (value && typeof value === "object") {
+      return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + stableJson(value[key])).join(",") + "}";
+    }
+    return JSON.stringify(value);
+  }
+
+  function liveMessageChanged(existing, incoming) {
+    const fields = ["room_id", "user_id", "display_name", "avatar_color", "badge", "created_at", "body", "is_spoiler", "media_path", "media_kind"];
+    if (fields.some(key => Object.prototype.hasOwnProperty.call(incoming, key) && existing[key] !== incoming[key])) return true;
+    if (Object.prototype.hasOwnProperty.call(incoming, "reactions") && stableJson(existing.reactions || {}) !== stableJson(incoming.reactions || {})) return true;
+    if (Object.prototype.hasOwnProperty.call(incoming, "reply_to") && stableJson(existing.reply_to || null) !== stableJson(incoming.reply_to || null)) return true;
+    if (incoming.profile?.display_name !== undefined && existing.profile?.display_name !== incoming.profile.display_name) return true;
+    return false;
+  }
+
+  function upsertLiveMessage(message, render = true) {
     const list = state.messages[message.room_id] || (state.messages[message.room_id] = []);
     const existing = list.find(row => String(row.id) === String(message.id));
-    if (existing) Object.assign(existing, message);
-    else list.push(message);
-    if (String(message.room_id) === String(state.activeRoomId) && !state.showInfo) renderMessages(!existing);
+    if (existing) {
+      if (!liveMessageChanged(existing, message)) return false;
+      Object.assign(existing, message);
+    } else list.push(message);
+    if (render && String(message.room_id) === String(state.activeRoomId) && !state.showInfo) renderMessages(!existing);
+    return true;
   }
 
   const appendLiveMessage = upsertLiveMessage;
