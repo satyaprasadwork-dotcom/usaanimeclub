@@ -2,6 +2,7 @@
   "use strict";
 
   const TWELVE_HOURS = 12 * 60 * 60 * 1000;
+  let connectionStep = "idle";
   const palettes = ["#ffd6da", "#d6ebff", "#d9f5ea", "#ffe9c9", "#eadbff", "#d4f3f4"];
 
   const state = {
@@ -285,7 +286,7 @@
   async function initChatBackend() {
     if (state.connecting) return false;
     state.connecting = true;
-    let connectStep = "starting";
+    connectionStep = "starting";
     disableChatControls();
     const config = window.USAA_CONFIG || {};
     if (!config.chatApiUrl || !config.eventsApiId) {
@@ -295,13 +296,13 @@
       return false;
     }
     const createGuestSession = async () => {
-      connectStep = "creating guest session";
+      connectionStep = "creating guest session";
       const result = await state.chat.auth.signInAnonymously();
       if (result.error) throw result.error;
       return result.data.session;
     };
     const loadSessionData = async session => {
-      connectStep = "loading profile and rooms";
+      connectionStep = "profile request";
       const profileResult = await state.chat.from("profiles").select("id,display_name").eq("id", session.user.id).maybeSingle();
       if (profileResult.error) throw profileResult.error;
       state.user = { id: session.user.id, display_name: profileResult.data?.display_name || "", color: palettes[Math.abs(hash(profileResult.data?.display_name || session.user.id)) % palettes.length] };
@@ -309,10 +310,10 @@
     };
     try {
       setConnectionBadge("CONNECTING", "connecting");
-      connectStep = "loading the AWS chat client";
+      connectionStep = "loading the AWS chat client";
       if (!window.USAAChat?.createClient) throw new Error("AWS chat client did not load.");
       state.chat = await window.USAAChat.createClient(config);
-      connectStep = "checking guest session";
+      connectionStep = "checking guest session";
       let { data: { session } } = await state.chat.auth.getSession();
       if (!session) session = await createGuestSession();
       try {
@@ -332,7 +333,7 @@
       state.reconnectAttempts = 0;
       return true;
     } catch (error) {
-      console.error("AWS chat backend connection failed [" + connectStep + "] (" + (error?.status || "no status") + "): " + (error?.message || String(error)));
+      console.error("AWS chat backend connection failed [" + connectionStep + "] (" + (error?.status || "no status") + "): " + (error?.message || String(error)));
       state.chat = null;
       state.user = null;
       setConnectionBadge("OFFLINE", "offline");
@@ -352,8 +353,10 @@
   }
 
   async function loadLiveRooms() {
+    connectionStep = "room memberships request";
     const { data: memberships, error: membershipError } = await state.chat.from("room_members").select("room_id");
     if (membershipError) throw membershipError;
+    connectionStep = "room list request";
     const { data, error } = await state.chat.from("rooms").select("id,slug,name,description,topic,visibility,created_by").order("created_at", { ascending: true });
     if (error) throw error;
     if (!data?.length) throw new Error("No chat rooms are available. Apply the chat migration first.");
