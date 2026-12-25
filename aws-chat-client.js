@@ -69,6 +69,7 @@
     constructor(name) {
       this.name = name; this.closed = false; this.messageCallback = null; this.presenceCallback = null;
       this.socket = null; this.reconnectTimer = null; this.presenceTimer = null; this.heartbeatTimer = null;
+      this.handshakeTimer = null; this.subscribed = false;
       this.retry = 0; this.status = () => {};
       this.id = crypto.randomUUID().replace(/-/g, ""); this.presence = {};
     }
@@ -94,16 +95,31 @@
       const url = "wss://" + apiId + ".appsync-realtime-api." + region + ".amazonaws.com/event/realtime";
       const ws = new WebSocket(url, ["aws-appsync-event-ws", "header-" + auth]);
       this.socket = ws;
-      ws.onopen = () => ws.send(JSON.stringify({ type: "connection_init" }));
+      const armHandshakeTimeout = () => {
+        clearTimeout(this.handshakeTimer);
+        this.handshakeTimer = setTimeout(() => {
+          if (this.closed || this.subscribed || this.socket !== ws) return;
+          this.status("TIMED_OUT");
+          try { ws.close(4002, "Realtime handshake timed out"); } catch { /* reconnect loop will recover */ }
+        }, 8000);
+      };
+      armHandshakeTimeout();
+      ws.onopen = () => {
+        armHandshakeTimeout();
+        ws.send(JSON.stringify({ type: "connection_init" }));
+      };
       ws.onmessage = event => {
         let msg;
         try { msg = JSON.parse(event.data); } catch { return; }
         if (msg.type === "connection_ack") {
+          armHandshakeTimeout();
           ws.send(JSON.stringify({
             type: "subscribe", id: this.id, channel: "/chat/" + this.name.slice(9),
             authorization: this.auth()
           }));
         } else if (msg.type === "subscribe_success") {
+          this.subscribed = true;
+          clearTimeout(this.handshakeTimer);
           this.retry = 0; this.status("SUBSCRIBED");
         } else if (msg.type === "subscribe_error" || msg.type === "broadcast_error") {
           this.status("CHANNEL_ERROR");
@@ -122,6 +138,8 @@
       };
       ws.onerror = () => { if (!this.closed) this.status("CHANNEL_ERROR"); };
       ws.onclose = () => {
+        clearTimeout(this.handshakeTimer);
+        this.subscribed = false;
         if (this.closed) return;
         this.status("TIMED_OUT");
         const wait = Math.min(15000, 500 * (2 ** Math.min(this.retry++, 5))) + Math.random() * 400;
@@ -172,6 +190,9 @@
             localStorage.setItem(key, JSON.stringify(current));
             return { data: { session: current }, error: null };
           } catch (error) { return { data: { session: null }, error: compatError(error) }; }
+        },
+        clearSession: () => {
+          try { localStorage.removeItem(key); } catch { /* storage can be unavailable */ }
         }
       };
       this.realtime = { setAuth: async () => {} };
@@ -217,7 +238,7 @@
         else if (name === "join_public_room") data = await call("/api/rooms/" + encodeURIComponent(args.p_room_id) + "/join", { method: "POST", body: {} });
         else if (name === "create_room") data = await call("/api/rooms", { method: "POST", body: { name: args.p_name, description: args.p_description, topic: args.p_topic, visibility: args.p_visibility } });
         else if (name === "join_private_room") data = await call("/api/invites/join", { method: "POST", body: { invite_code: args.p_invite_code } });
-        else if (name === "send_message") data = (await call("/api/rooms/" + encodeURIComponent(args.p_room_id) + "/messages", { method: "POST", body: { body: args.p_body, is_spoiler: args.p_is_spoiler, media_path: args.p_media_path, media_kind: args.p_media_kind } })).message;
+        else if (name === "send_message") data = (await call("/api/rooms/" + encodeURIComponent(args.p_room_id) + "/messages", { method: "POST", body: { body: args.p_body, is_spoiler: args.p_is_spoiler, media_path: args.p_media_path, media_kind: args.p_media_kind, reply_to_id: args.p_reply_to_id } })).message;
         else if (name === "toggle_message_reaction") data = (await call("/api/messages/" + encodeURIComponent(args.p_message_id) + "/reactions", { method: "POST", body: { emoji: args.p_emoji } })).reactions;
         else if (name === "report_message") data = await call("/api/messages/" + encodeURIComponent(args.p_message_id) + "/report", { method: "POST", body: { reason: args.p_reason } });
         else if (name === "create_room_invite") data = (await call("/api/rooms/" + encodeURIComponent(args.p_room_id) + "/invites", { method: "POST", body: {} })).invite_code;

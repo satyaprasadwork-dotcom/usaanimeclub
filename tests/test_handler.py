@@ -135,6 +135,37 @@ class ChatHandlerTests(unittest.TestCase):
         self.assertTrue(any(call.kwargs.get("Key") == {"pk": "USER#guest-1", "sk": "PROFILE"} for call in table.delete_item.call_args_list))
 
 
+    def test_send_message_includes_a_reply_preview_from_the_same_room(self):
+        parent = {
+            "id": "parent-1", "room_id": "global", "display_name": "Sora",
+            "body": "Loved that scene", "media_kind": None, "is_spoiler": False
+        }
+        table = Mock()
+        with patch.object(handler, "require_member"), \
+             patch.object(handler, "require_profile", return_value={"display_name": "Mochi"}), \
+             patch.object(handler, "message_item_by_id", return_value=parent), \
+             patch.object(handler, "publish_event"), \
+             patch.object(handler, "table", table), \
+             patch.object(handler.time, "time", return_value=1_800_000_000):
+            result = handler.send_message("global", "guest-1", {"body": "Same!", "reply_to_id": "parent-1"})
+
+        expected = {
+            "id": "parent-1", "display_name": "Sora", "body": "Loved that scene",
+            "media_kind": None, "is_spoiler": False
+        }
+        self.assertEqual(table.put_item.call_args.kwargs["Item"]["reply_to"], expected)
+        self.assertEqual(result["reply_to"], expected)
+
+    def test_send_message_rejects_replies_from_another_room(self):
+        with patch.object(handler, "require_member"), \
+             patch.object(handler, "require_profile", return_value={"display_name": "Mochi"}), \
+             patch.object(handler, "message_item_by_id", return_value={"id": "parent-1", "room_id": "other"}):
+            with self.assertRaises(handler.ChatError) as error:
+                handler.send_message("global", "guest-1", {"body": "Same!", "reply_to_id": "parent-1"})
+
+        self.assertEqual(error.exception.status, 404)
+
+
 if __name__ == "__main__":
     unittest.main()
 

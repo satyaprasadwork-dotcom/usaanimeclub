@@ -7,7 +7,7 @@ const outputDirectory = resolve(projectRoot, "dist");
 
 await mkdir(outputDirectory, { recursive: true });
 
-const publicFiles = ["index.html", "styles.css", "app.js", "aws-chat-client.js", "robots.txt", "sitemap.xml", "llms.txt", "favicon.svg", "social-card.svg", "social-card.png", "config.js"];
+const publicFiles = ["index.html", "styles.css", "app.js", "aws-chat-client.js", "emoji-data.js", "robots.txt", "sitemap.xml", "llms.txt", "favicon.svg", "social-card.svg", "social-card.png", "config.js"];
 for (const file of publicFiles.filter(file => file !== "config.js")) {
   await copyFile(resolve(projectRoot, file), resolve(outputDirectory, file));
 }
@@ -50,6 +50,10 @@ await copyFile(
 for (const file of [
   "guides/watch-party/index.html",
   "guides/spoiler-chat/index.html",
+  "guides/start-an-anime-club/index.html",
+  "guides/anime-watch-order/index.html",
+  "guides/anime-discussion-questions/index.html",
+  "guides/emoji-chat-reactions/index.html",
   "privacy/index.html",
   "terms/index.html",
   "community-guidelines/index.html",

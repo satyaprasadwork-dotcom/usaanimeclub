@@ -12,7 +12,16 @@
     activeRoomId: null,
     activeChannels: [],
     showInfo: false,
-    spoiler: false,
+    replyTo: null,
+    reactionTarget: null,
+    livePollTimer: null,
+    livePollInFlight: false,
+    reconnectTimer: null,
+    reconnectAttempts: 0,
+    connecting: false,
+    emojiCategory: "All",
+    emojiFiltered: [],
+    emojiShown: 0,
     groupFilter: "All",
     nameChoices: [],
     roomInvites: {},
@@ -34,8 +43,9 @@
     roomEyebrow: $("#roomEyebrow"), crumbRoom: $("#crumbRoom"), roomPrivacy: $("#roomPrivacy"), heroOnline: $("#heroOnline"), topOnline: $("#topOnline"),
     suggestedRooms: $("#suggestedRooms"), roomGrid: $("#roomGrid"), chatView: $("#chatView"), directoryView: $("#directoryView"), messageInput: $("#messageInput"), charCount: $("#charCount"),
     nameModal: $("#nameModal"), nameSuggestions: $("#nameSuggestions"), nameInput: $("#nameInput"), nameError: $("#nameError"), toast: $("#toast"), connectionBadge: $("#connectionBadge"),
-    createModal: $("#createModal"), inviteModal: $("#inviteModal"), spoilerToggle: $("#spoilerToggle"), sidebar: $("#sidebar"), mobileScrim: $("#mobileScrim"),
-    attachInput: $("#attachInput"), gifInput: $("#gifInput"), attachmentPreview: $("#attachmentPreview"), attachmentThumb: $("#attachmentThumb"), attachmentLabel: $("#attachmentLabel"), emojiPicker: $("#emojiPicker")
+    createModal: $("#createModal"), inviteModal: $("#inviteModal"), sidebar: $("#sidebar"), mobileScrim: $("#mobileScrim"),
+    attachInput: $("#attachInput"), gifInput: $("#gifInput"), attachmentPreview: $("#attachmentPreview"), attachmentThumb: $("#attachmentThumb"), attachmentLabel: $("#attachmentLabel"),
+    replyPreview: $("#replyPreview"), replyPreviewText: $("#replyPreviewText"), emojiPicker: $("#emojiPicker"), emojiSearch: $("#emojiSearch"), emojiCategories: $("#emojiCategories"), emojiGrid: $("#emojiGrid"), emojiCount: $("#emojiCount")
   };
 
   function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]); }
@@ -96,8 +106,8 @@
     clearTimeout(state.toastTimer);
     state.toastTimer = setTimeout(() => els.toast.classList.remove("show"), 2600);
   }
-  function showConnectionState(title, detail) {
-    els.messages.innerHTML = `<div class="service-state" role="status"><span class="service-state-mark">!</span><div><strong>${escapeHtml(title)}</strong><p>${escapeHtml(detail)}</p></div></div>`;
+  function showConnectionState(title, detail, retry = false) {
+    els.messages.innerHTML = `<div class="service-state" role="status"><span class="service-state-mark">!</span><div><strong>${escapeHtml(title)}</strong><p>${escapeHtml(detail)}</p>${retry ? '<button class="service-retry" type="button" data-retry-chat>Try again</button>' : ""}</div></div>`;
     disableChatControls();
   }
   function disableChatControls() {
@@ -178,7 +188,8 @@
     const badge = message.badge ? `<span class="message-badge">${escapeHtml(message.badge)}</span>` : "";
     const reactionButtons = Object.entries(reactions).map(([emoji, count]) => `<button class="reaction" type="button" data-reaction="${escapeHtml(emoji)}" data-message="${escapeHtml(message.id)}">${escapeHtml(emoji)} <span>${count}</span></button>`).join("");
     const ownMessage = message.user_id && state.user && String(message.user_id) === String(state.user.id);
-    return `<article class="chat-message ${ownMessage ? "from-me" : ""}" data-message-row="${escapeHtml(message.id)}"><span class="message-avatar" style="--avatar-bg:${escapeHtml(color)}">${escapeHtml(name.trim().charAt(0).toUpperCase() || "•")}</span><div class="message-main"><div class="message-head"><strong class="message-name">${escapeHtml(name)}</strong>${badge}<time class="message-time" datetime="${escapeHtml(message.created_at)}">${formatTime(message.created_at)}</time></div><div class="message-bubble">${content}</div>${reactionButtons ? `<div class="message-reactions">${reactionButtons}</div>` : ""}</div><div class="message-actions"><button class="message-action" type="button" aria-label="React with a heart" data-quick-reaction="❤️" data-message="${escapeHtml(message.id)}">♡</button><button class="message-action" type="button" aria-label="Report message" data-report="${escapeHtml(message.id)}">···</button></div></article>`;
+    const reply = message.reply_to ? `<button class="message-quote" type="button" data-quote-message="${escapeHtml(message.reply_to.id)}"><strong>↩ ${escapeHtml(message.reply_to.display_name || "Anime fan")}</strong><span>${escapeHtml(message.reply_to.is_spoiler ? "Spoiler message" : message.reply_to.body || (message.reply_to.media_kind ? "Shared media" : ""))}</span></button>` : "";
+    return `<article class="chat-message ${ownMessage ? "from-me" : ""}" data-message-row="${escapeHtml(message.id)}"><span class="message-avatar" style="--avatar-bg:${escapeHtml(color)}">${escapeHtml(name.trim().charAt(0).toUpperCase() || "•")}</span><div class="message-main"><div class="message-head"><strong class="message-name">${escapeHtml(name)}</strong>${badge}<time class="message-time" datetime="${escapeHtml(message.created_at)}">${formatTime(message.created_at)}</time></div><div class="message-bubble">${reply}${content}</div>${reactionButtons ? `<div class="message-reactions">${reactionButtons}</div>` : ""}</div><div class="message-actions"><button class="message-action" type="button" aria-label="Reply to message" data-reply="${escapeHtml(message.id)}">↩</button><button class="message-action" type="button" aria-label="Copy message" data-copy-message="${escapeHtml(message.id)}">⧉</button><button class="message-action" type="button" aria-label="Choose reaction" data-open-reactions="${escapeHtml(message.id)}">☺</button><button class="message-action" type="button" aria-label="React with a heart" data-quick-reaction="❤️" data-message="${escapeHtml(message.id)}">♡</button><button class="message-action" type="button" aria-label="Report message" data-report="${escapeHtml(message.id)}">···</button></div></article>`;
   }
 
   function renderRoomInfo() {
@@ -248,6 +259,10 @@
       if (error) { showToast("Couldn’t join this group. Try again."); return; }
       room.isMember = true;
     }
+    if (state.livePollTimer) clearInterval(state.livePollTimer);
+    state.livePollTimer = null;
+    state.replyTo = null;
+    renderReplyPreview();
     if (state.chat) {
       for (const channel of state.activeChannels) {
         try { await state.chat.removeChannel(channel); } catch { /* reconnect can recover */ }
@@ -268,40 +283,66 @@
   function closeSidebar() { els.sidebar.classList.remove("is-open"); els.mobileScrim.classList.remove("is-open"); }
 
   async function initChatBackend() {
+    if (state.connecting) return false;
+    state.connecting = true;
     disableChatControls();
     const config = window.USAA_CONFIG || {};
     if (!config.chatApiUrl || !config.eventsApiId) {
       setConnectionBadge("NOT CONNECTED", "offline");
       showConnectionState("Live chat is not connected", "The AWS chat backend is not configured yet.");
+      state.connecting = false;
       return false;
     }
+    const createGuestSession = async () => {
+      const result = await state.chat.auth.signInAnonymously();
+      if (result.error) throw result.error;
+      return result.data.session;
+    };
+    const loadSessionData = async session => {
+      const profileResult = await state.chat.from("profiles").select("id,display_name").eq("id", session.user.id).maybeSingle();
+      if (profileResult.error) throw profileResult.error;
+      state.user = { id: session.user.id, display_name: profileResult.data?.display_name || "", color: palettes[Math.abs(hash(profileResult.data?.display_name || session.user.id)) % palettes.length] };
+      await loadLiveRooms();
+    };
     try {
       setConnectionBadge("CONNECTING", "connecting");
       if (!window.USAAChat?.createClient) throw new Error("AWS chat client did not load.");
       state.chat = await window.USAAChat.createClient(config);
       let { data: { session } } = await state.chat.auth.getSession();
-      if (!session) {
-        const result = await state.chat.auth.signInAnonymously();
-        if (result.error) throw result.error;
-        session = result.data.session;
+      if (!session) session = await createGuestSession();
+      try {
+        await loadSessionData(session);
+      } catch (error) {
+        if (Number(error?.status) !== 401) throw error;
+        state.chat.auth.clearSession();
+        session = await createGuestSession();
+        await loadSessionData(session);
       }
-      const profileResult = await state.chat.from("profiles").select("id,display_name").eq("id", session.user.id).maybeSingle();
-      if (profileResult.error) throw profileResult.error;
-      state.user = { id: session.user.id, display_name: profileResult.data?.display_name || "", color: palettes[Math.abs(hash(profileResult.data?.display_name || session.user.id)) % palettes.length] };
-      await loadLiveRooms();
       setConnectionBadge("CONNECTING", "connecting");
       enableChatControls();
       if (state.user.display_name) {
         setUser(state.user.display_name, session.user.id);
         closeModal(els.nameModal);
       }
+      state.reconnectAttempts = 0;
       return true;
     } catch (error) {
       console.error("AWS chat backend connection failed:", error);
       state.chat = null;
+      state.user = null;
       setConnectionBadge("OFFLINE", "offline");
-      showConnectionState("Couldn’t connect to chat", "Refresh the page to try the live service again.");
+      showConnectionState("Couldn’t connect to chat", "Reconnecting automatically. You can also try again.", true);
+      if (state.reconnectAttempts < 4 && !state.reconnectTimer) {
+        const delay = Math.min(30000, 1500 * (2 ** state.reconnectAttempts));
+        state.reconnectAttempts += 1;
+        state.reconnectTimer = setTimeout(() => {
+          state.reconnectTimer = null;
+          void initChatBackend();
+        }, delay);
+      }
       return false;
+    } finally {
+      state.connecting = false;
     }
   }
 
@@ -326,7 +367,7 @@
   async function loadLiveMessages(roomId) {
     if (!state.chat) return;
     const cutoff = new Date(Date.now() - TWELVE_HOURS).toISOString();
-    const { data, error } = await state.chat.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,created_at").eq("room_id", roomId).gte("created_at", cutoff).order("created_at", { ascending: false }).limit(50);
+    const { data, error } = await state.chat.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,reply_to,created_at").eq("room_id", roomId).gte("created_at", cutoff).order("created_at", { ascending: false }).limit(50);
     if (error) {
       console.error(error);
       showToast("Messages couldn’t load. Please try reconnecting.");
@@ -349,7 +390,7 @@
     const beforeTop = els.messages.scrollTop;
     const cutoff = new Date(Date.now() - TWELVE_HOURS).toISOString();
     const oldest = rows[0];
-    const { data, error } = await state.chat.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,created_at").eq("room_id", roomId).gte("created_at", cutoff).lt("created_at", oldest.created_at).order("created_at", { ascending: false }).limit(50);
+    const { data, error } = await state.chat.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,reply_to,created_at").eq("room_id", roomId).gte("created_at", cutoff).lt("created_at", oldest.created_at).order("created_at", { ascending: false }).limit(50);
     if (error) {
       showToast("Older messages couldn’t load. Try again in a moment.");
       state.loadingOlder = false;
@@ -365,6 +406,31 @@
       els.messages.scrollTop = beforeTop + (els.messages.scrollHeight - beforeHeight);
     }
     state.loadingOlder = false;
+  }
+
+  async function refreshRecentMessages(roomId) {
+    if (!state.chat || state.livePollInFlight || String(roomId) !== String(state.activeRoomId)) return;
+    state.livePollInFlight = true;
+    try {
+      const cutoff = new Date(Date.now() - TWELVE_HOURS).toISOString();
+      const { data, error } = await state.chat.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,reply_to,created_at").eq("room_id", roomId).gte("created_at", cutoff).order("created_at", { ascending: false }).limit(50);
+      if (error?.status === 401) {
+        state.chat?.auth.clearSession();
+        state.chat = null;
+        void initChatBackend();
+        return;
+      }
+      if (!error && String(roomId) === String(state.activeRoomId)) {
+        for (const message of data || []) upsertLiveMessage(message);
+      }
+    } finally {
+      state.livePollInFlight = false;
+    }
+  }
+
+  function startLiveMessageFallback(roomId) {
+    if (state.livePollTimer) return;
+    state.livePollTimer = setInterval(() => { void refreshRecentMessages(roomId); }, 2500);
   }
 
   async function subscribeRoom(roomId) {
@@ -403,12 +469,15 @@
     setConnectionBadge("CONNECTING", "connecting");
     messages.subscribe(status => {
       if (status === "SUBSCRIBED") {
+        if (state.livePollTimer) clearInterval(state.livePollTimer);
+        state.livePollTimer = null;
         state.connectionAlertShown = false;
         setConnectionBadge("LIVE", "live");
       } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
         setConnectionBadge("RECONNECTING", "connecting");
+        startLiveMessageFallback(roomId);
         if (!state.connectionAlertShown) {
-          showToast("Live updates paused. Reconnecting now.");
+          showToast("Live updates paused. New messages will keep syncing.");
           state.connectionAlertShown = true;
         }
       }
@@ -530,7 +599,7 @@
       const { error: uploadError } = await state.chat.storage.from("chat-media").upload(mediaPath, file, { cacheControl: "0", upsert: false, contentType: mediaType });
       if (uploadError) { showToast("That image couldn’t upload. Try again."); return false; }
     }
-    const { data, error } = await state.chat.rpc("send_message", { p_room_id: state.activeRoomId, p_body: text, p_is_spoiler: state.spoiler, p_media_path: mediaPath, p_media_kind: mediaKind });
+    const { data, error } = await state.chat.rpc("send_message", { p_room_id: state.activeRoomId, p_body: text, p_is_spoiler: false, p_media_path: mediaPath, p_media_kind: mediaKind, p_reply_to_id: state.replyTo?.id || null });
     if (error) {
       if (mediaPath) await state.chat.storage.from("chat-media").remove([mediaPath]);
       showToast(error.message?.includes("rate") ? "Slow down a sec — let the room catch up." : "That message couldn’t be sent. Try again.");
@@ -539,8 +608,8 @@
     const row = Array.isArray(data) ? data[0] : data;
     if (row) upsertLiveMessage(row);
     clearPendingAttachment();
-    state.spoiler = false;
-    els.spoilerToggle.setAttribute("aria-pressed", "false");
+    state.replyTo = null;
+    renderReplyPreview();
     return true;
   }
 
@@ -612,7 +681,47 @@
     $("#inviteError").textContent = "Chat is offline. Try again when the live service reconnects.";
   }
 
+  function toggleMessageReaction(messageId, emoji, button) {
+    const message = activeMessages().find(row => String(row.id) === String(messageId));
+    if (!message || !state.chat) { showToast("Chat is offline. Try again when the live service reconnects."); return; }
+    if (button) button.disabled = true;
+    state.chat.rpc("toggle_message_reaction", { p_message_id: messageId, p_emoji: emoji }).then(({ data, error }) => {
+      if (error) { showToast("That reaction couldn’t be saved. Try again."); return; }
+      message.reactions = data || {};
+      renderMessages(false);
+    }).finally(() => { if (button?.isConnected) button.disabled = false; });
+  }
+
   function handleMessageClick(event) {
+    const openReactions = event.target.closest("[data-open-reactions]");
+    if (openReactions) {
+      openEmojiPicker(openReactions, openReactions.dataset.openReactions);
+      return;
+    }
+    const replyButton = event.target.closest("[data-reply]");
+    if (replyButton) {
+      const message = activeMessages().find(row => String(row.id) === replyButton.dataset.reply);
+      if (message) {
+        state.replyTo = { id: message.id, display_name: message.display_name || "Anime fan", body: message.is_spoiler ? "Spoiler message" : (message.body || (message.media_kind ? "Shared media" : "")) };
+        renderReplyPreview();
+        els.messageInput.focus();
+      }
+      return;
+    }
+    const quoteButton = event.target.closest("[data-quote-message]");
+    if (quoteButton) {
+      const target = document.querySelector(`[data-message-row="${CSS.escape(quoteButton.dataset.quoteMessage)}"]`);
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+      target?.classList.add("message-highlight");
+      setTimeout(() => target?.classList.remove("message-highlight"), 1100);
+      return;
+    }
+    const copyButton = event.target.closest("[data-copy-message]");
+    if (copyButton) {
+      const message = activeMessages().find(row => String(row.id) === copyButton.dataset.copyMessage);
+      if (message) copyText(message.body || message.media_path || "", "Message copied");
+      return;
+    }
     const reveal = event.target.closest("[data-reveal]");
     if (reveal) {
       const message = activeMessages().find(row => String(row.id) === reveal.dataset.reveal);
@@ -621,17 +730,7 @@
     }
     const reaction = event.target.closest("[data-reaction], [data-quick-reaction]");
     if (reaction) {
-      const messageId = reaction.dataset.message;
-      const emoji = reaction.dataset.reaction || reaction.dataset.quickReaction;
-      const message = activeMessages().find(row => String(row.id) === messageId);
-      if (!message) return;
-      if (!state.chat) { showToast("Chat is offline. Try again when the live service reconnects."); return; }
-      reaction.disabled = true;
-      state.chat.rpc("toggle_message_reaction", { p_message_id: messageId, p_emoji: emoji }).then(({ data, error }) => {
-        if (error) { showToast("That reaction couldn’t be saved. Try again."); return; }
-        message.reactions = data || {};
-        renderMessages(false);
-      }).finally(() => { if (reaction.isConnected) reaction.disabled = false; });
+      toggleMessageReaction(reaction.dataset.message, reaction.dataset.reaction || reaction.dataset.quickReaction, reaction);
       return;
     }
     const report = event.target.closest("[data-report]");
@@ -641,12 +740,86 @@
     }
   }
 
+  function recentEmojiList() {
+    try { return JSON.parse(localStorage.getItem("usaa.recent-emojis") || "[]").filter(item => typeof item === "string").slice(0, 24); }
+    catch { return []; }
+  }
+
+  function renderEmojiCategories() {
+    const data = window.USAA_EMOJI_DATA || [];
+    const names = ["All", "Recent", ...new Set(data.map(item => item[2]))];
+    const short = {
+      "Smileys & Emotion": "Smileys", "People & Body": "People", "Animals & Nature": "Nature",
+      "Food & Drink": "Food", "Travel & Places": "Travel", "Activities": "Activity",
+      "Objects": "Objects", "Symbols": "Symbols", "Flags": "Flags"
+    };
+    els.emojiCategories.innerHTML = names.map(name => `<button type="button" class="emoji-category ${state.emojiCategory === name ? "is-active" : ""}" data-emoji-category="${escapeHtml(name)}" aria-pressed="${state.emojiCategory === name}">${escapeHtml(name === "Recent" ? "Recent" : name === "All" ? "All" : short[name] || name)}</button>`).join("");
+  }
+
+  function renderEmojiResults(reset = true) {
+    const data = window.USAA_EMOJI_DATA || [];
+    if (reset) state.emojiShown = 0;
+    const query = (els.emojiSearch.value || "").trim().toLowerCase();
+    let source = state.emojiCategory === "Recent"
+      ? recentEmojiList().map(emoji => data.find(item => item[0] === emoji)).filter(Boolean)
+      : data.filter(item => state.emojiCategory === "All" || item[2] === state.emojiCategory);
+    if (query) source = source.filter(item => item[1].toLowerCase().includes(query) || item[0].includes(query));
+    state.emojiFiltered = source;
+    if (!state.emojiShown) state.emojiShown = Math.min(120, source.length);
+    else if (!reset) state.emojiShown = Math.min(source.length, state.emojiShown + 120);
+    const shown = source.slice(0, state.emojiShown);
+    els.emojiGrid.innerHTML = shown.map(item => `<button class="emoji-choice" type="button" data-emoji="${escapeHtml(item[0])}" aria-label="${escapeHtml(item[1])}" title="${escapeHtml(item[1])}">${escapeHtml(item[0])}</button>`).join("");
+    els.emojiCount.textContent = source.length ? `Showing ${shown.length} of ${source.length} emojis` : "No emojis match that search.";
+  }
+
+  function openEmojiPicker(trigger, reactionMessageId = null) {
+    const wasOpen = !els.emojiPicker.classList.contains("hidden");
+    if (wasOpen && reactionMessageId === null && state.reactionTarget === null) {
+      els.emojiPicker.classList.add("hidden");
+      return;
+    }
+    state.reactionTarget = reactionMessageId;
+    state.emojiCategory = "All";
+    els.emojiSearch.value = "";
+    renderEmojiCategories();
+    renderEmojiResults();
+    els.emojiPicker.classList.remove("hidden");
+    const rect = trigger.getBoundingClientRect();
+    const width = Math.min(360, window.innerWidth - 20);
+    const height = Math.min(390, window.innerHeight - 24);
+    const left = Math.max(10, Math.min(rect.left, window.innerWidth - width - 10));
+    const top = Math.max(10, Math.min(rect.top - height - 8, window.innerHeight - height - 10));
+    els.emojiPicker.style.left = `${left}px`;
+    els.emojiPicker.style.top = `${top}px`;
+  }
+
+  function renderReplyPreview() {
+    if (!state.replyTo) {
+      els.replyPreview.classList.add("hidden");
+      els.replyPreviewText.textContent = "";
+      return;
+    }
+    els.replyPreviewText.textContent = `Replying to ${state.replyTo.display_name}: ${state.replyTo.body || "Shared media"}`;
+    els.replyPreview.classList.remove("hidden");
+  }
+
   function render() { renderRoomHeader(); renderMessages(); }
 
   function bindEvents() {
     document.addEventListener("keydown", trapModalFocus);
     document.body.addEventListener("click", event => {
-      if (!event.target.closest("#emojiPicker") && !event.target.closest("#emojiButton")) els.emojiPicker.classList.add("hidden");
+      if (!event.target.closest("#emojiPicker") && !event.target.closest("#emojiButton") && !event.target.closest("[data-open-reactions]")) {
+        els.emojiPicker.classList.add("hidden");
+        state.reactionTarget = null;
+      }
+      const retryChat = event.target.closest("[data-retry-chat]");
+      if (retryChat) {
+        if (state.reconnectTimer) clearTimeout(state.reconnectTimer);
+        state.reconnectTimer = null;
+        state.reconnectAttempts = 0;
+        void initChatBackend();
+        return;
+      }
       const roomButton = event.target.closest("[data-room]");
       if (roomButton) { setActiveRoom(roomButton.dataset.room); return; }
       const close = event.target.closest("[data-close]");
@@ -677,16 +850,43 @@
     els.messageInput.addEventListener("keydown", event => {
       if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); $("#messageForm").requestSubmit(); }
     });
-    els.spoilerToggle.addEventListener("click", () => { state.spoiler = !state.spoiler; els.spoilerToggle.setAttribute("aria-pressed", String(state.spoiler)); });
-    $("#emojiButton").addEventListener("click", () => { els.emojiPicker.classList.toggle("hidden"); });
+    $("#emojiButton").addEventListener("click", event => openEmojiPicker(event.currentTarget));
+    els.emojiSearch.addEventListener("input", () => renderEmojiResults());
+    els.emojiCategories.addEventListener("click", event => {
+      const button = event.target.closest("[data-emoji-category]");
+      if (!button) return;
+      state.emojiCategory = button.dataset.emojiCategory;
+      renderEmojiCategories();
+      renderEmojiResults();
+    });
+    els.emojiGrid.addEventListener("scroll", () => {
+      if (els.emojiGrid.scrollTop + els.emojiGrid.clientHeight >= els.emojiGrid.scrollHeight - 48 && state.emojiShown < state.emojiFiltered.length) renderEmojiResults(false);
+    });
     els.emojiPicker.addEventListener("click", event => {
       const choice = event.target.closest("[data-emoji]");
       if (!choice) return;
+      const emoji = choice.dataset.emoji;
+      try {
+        const recent = [emoji, ...recentEmojiList().filter(item => item !== emoji)].slice(0, 24);
+        localStorage.setItem("usaa.recent-emojis", JSON.stringify(recent));
+      } catch { /* emoji insertion still works without storage */ }
+      if (state.reactionTarget) {
+        const messageId = state.reactionTarget;
+        state.reactionTarget = null;
+        els.emojiPicker.classList.add("hidden");
+        toggleMessageReaction(messageId, emoji);
+        return;
+      }
       const start = els.messageInput.selectionStart;
-      els.messageInput.setRangeText(choice.dataset.emoji, start, els.messageInput.selectionEnd, "end");
+      els.messageInput.setRangeText(emoji, start, els.messageInput.selectionEnd, "end");
       els.messageInput.dispatchEvent(new Event("input", { bubbles: true }));
       els.messageInput.focus();
       els.emojiPicker.classList.add("hidden");
+    });
+    $("#cancelReply").addEventListener("click", () => {
+      state.replyTo = null;
+      renderReplyPreview();
+      els.messageInput.focus();
     });
     $("#attachButton").addEventListener("click", () => els.attachInput.click());
     $("#gifButton").addEventListener("click", () => els.gifInput.click());
