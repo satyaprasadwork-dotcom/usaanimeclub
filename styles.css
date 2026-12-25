@@ -58,7 +58,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .icon-button.small { width: 30px; height: 30px; font-size: 19px; }
 .sidebar .icon-button { color: var(--citrus); }
 .sidebar .icon-button:hover { color: var(--plum); background: var(--citrus); }
-.room-list { display: grid; gap: 4px; max-height: 45vh; overflow-y: auto; }
+.room-list { display: grid; gap: 4px; max-height: 45vh; overflow-x: hidden; overflow-y: auto; }
 .room-item { min-height: 40px; padding: 0 9px; color: #c9c3d3; font-size: 12px; }
 .room-item.is-active { color: var(--plum); background: #e9e3f5; }
 .room-item-icon { display: grid; flex: 0 0 27px; place-items: center; width: 27px; height: 27px; border-radius: 9px 9px 9px 3px; color: var(--plum); background: var(--room-color,var(--citrus)); font-size: 11px; font-weight: 800; }
