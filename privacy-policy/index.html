@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" /><link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261225-uac2" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f3f8" />
+    <meta name="description" content="Read how USA Anime Club handles guest profiles, chat messages, reports, analytics, and data export or deletion." />
+    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <link rel="canonical" href="https://usaanimeclub.com/privacy-policy/" />
+    <meta property="og:type" content="article" /><meta property="og:site_name" content="USA Anime Club" />
+    <meta property="og:title" content="Privacy Policy | USA Anime Club" /><meta property="og:description" content="What guest data is stored, how long it stays, and how to export or delete it." />
+    <meta property="og:url" content="https://usaanimeclub.com/privacy-policy/" /><meta property="og:image" content="https://usaanimeclub.com/social-card.png" /><meta property="og:image:type" content="image/png" />
+    <meta name="twitter:card" content="summary_large_image" /><meta name="twitter:image" content="https://usaanimeclub.com/social-card.png" /><meta name="twitter:title" content="Privacy | USA Anime Club" />
+    <meta name="twitter:description" content="Guest data, chat retention, analytics, and your privacy controls." />
+    <title>Privacy Policy | USA Anime Club</title>
+    <link rel="stylesheet" href="/styles.css?v=20261225-uac-seo-slugs" />
+    <script src="/config.js"></script>
+      <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7937216909291905" crossorigin="anonymous"></script>
+  <!-- Google Analytics -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=GT-TWTRKPVN"></script>
+    <script>window.dataLayer = window.dataLayer || []; function gtag(){window.dataLayer.push(arguments);} gtag('js', new Date()); gtag('config', 'G-G0TNMR0FQL'); gtag('config', 'GT-TWTRKPVN');</script>
+    <!-- Microsoft Clarity -->
+    <script>(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window, document, "clarity", "script", "yyqq9cryjc");</script>
+  </head>
+  <body>
+    <header class="guides-nav"><a class="brand" href="/" aria-label="USA Anime Club home"><span class="brand-mark">UAC</span><span class="brand-copy"><strong>USA Anime Club</strong><small>Anime fans, together</small></span></a><a class="guides-nav-link" href="/">Back to chat <span aria-hidden="true">↗</span></a></header>
+    <main class="policy-main">
+      <nav class="guides-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li aria-current="page">Privacy Policy</li></ol></nav>
+      <div class="guides-kicker">CLEAR BY DESIGN</div><h1>Privacy policy, in plain language.</h1>
+      <p class="policy-lede">USA Anime Club is a guest chat service. You do not need to give us an email address to join. Your display name and chat activity are tied to a random guest session stored in this browser.</p>
+      <p class="policy-updated">Last updated: December 24, 2026</p>
+      <section class="policy-section"><h2>What the service stores</h2><ul>
+        <li>Your random guest ID, chosen display name, and group memberships. Ad providers may set or read cookies and use device identifiers to deliver and measure ads.</li>
+        <li>Messages, reactions, and uploaded images or GIFs associated with your guest ID. Messages and their attached media are available for 12 hours, then removed.</li>
+        <li>Reports you send, including your guest ID and display name, reason, and reported message ID. Reports are available to moderators for up to 30 days, then removed.</li>
+        <li>Short-lived room presence records, which stop counting after 90 seconds.</li>
+        <li>Private invite records for up to seven days, subject to their 50-use limit.</li>
+      </ul><p>We use Google Analytics and Microsoft Clarity to understand site use. These services may receive browser, device, page, and interaction information under their own terms. Google AdSense may use cookies or similar identifiers to serve and measure ads; Google and its advertising partners process that information under their own privacy terms. You can review or manage ad personalization in your Google account. AWS and Hostinger process service and hosting data needed to run the site.</p></section>
+      <section class="policy-section"><h2>Export or delete your guest data</h2><p>Use these controls in the same browser where you chat. An export includes your profile, room memberships, active invite links you created, reports you submitted, and messages still available in their 12-hour window. Deletion removes your profile, memberships, active invite links, authored messages and attachments, reactions, and reports you submitted. Rooms you created can remain for their members; their creator label changes to “deleted guest”. Reports from other people may remain for up to 30 days for moderator review.</p>
+        <div class="data-tools">
+          <div class="data-tool"><h3>Download a copy</h3><p>The file is generated in this browser as JSON.</p><button class="primary-button" id="exportData" type="button">Download my data</button><p class="data-tool-status" id="exportStatus" role="status"></p></div>
+          <div class="data-tool data-tool-danger"><h3>Delete guest data</h3><p>This removes the data tied to this browser’s current guest session and signs it out.</p><button class="secondary-button" id="deleteData" type="button">Delete my guest data</button><p class="data-tool-status" id="deleteStatus" role="status"></p></div>
+        </div>
+      </section>
+      <section class="policy-section"><h2>Keep your guest session</h2><p>The guest session is held in this browser’s local storage so you can keep your name and room memberships. Its signed token can remain valid for up to 12 months. Clearing browser data or switching devices can make the session unavailable. We cannot identify a lost guest session by email unless you contact us and provide information that lets us locate it.</p></section>
+      <section class="policy-section"><h2>Age and contact</h2><p>USA Anime Club is for people aged 13 and older. For privacy questions or help with a data request, email <a href="mailto:satyaprasadwork@gmail.com">satyaprasadwork@gmail.com</a>.</p></section>
+
+
+    </main>
+    <script>
+      (() => {
+        const key = "usaa.guest-session.v1";
+        const base = String(window.USAA_CONFIG?.chatApiUrl || "").replace(/\/+$/, "");
+        const status = (id, message) => { document.getElementById(id).textContent = message; };
+        const request = async (path, options = {}) => {
+          const current = JSON.parse(localStorage.getItem(key) || "null");
+          if (!current?.access_token) throw new Error("Open the chat in this browser and connect a guest session first.");
+          if (!base) throw new Error("The chat service is temporarily unavailable.");
+          const result = await fetch(base + path, { method: options.method || "GET", headers: { authorization: current.access_token, "content-type": "application/json" }, cache: "no-store" });
+          const data = await result.json().catch(() => ({}));
+          if (!result.ok) throw new Error(data.error || "The request could not be completed.");
+          return data;
+        };
+        document.getElementById("exportData").addEventListener("click", async () => {
+          status("exportStatus", "Preparing your export…");
+          try {
+            const data = await request("/api/data/export");
+            const rooms = ["global", ...data.memberships.map(item => item.room_id)].filter((id, index, all) => all.indexOf(id) === index);
+            const messages = [];
+            for (const roomId of rooms) {
+              let before = "";
+              for (let page = 0; page < 1000; page++) {
+                const query = new URLSearchParams({ limit: "50" });
+                if (before) query.set("before", before);
+                const result = await request("/api/rooms/" + encodeURIComponent(roomId) + "/messages?" + query);
+                const rows = result.messages || [];
+                messages.push(...rows.filter(row => row.user_id === data.guest.id));
+                if (!result.hasMore || !rows.length) break;
+                before = rows[0].created_at;
+              }
+            }
+            const payload = { ...data, messages, exported_at: new Date().toISOString() };
+            const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+            const link = document.createElement("a"); link.href = url; link.download = "usaanimeclub-guest-data.json"; link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            status("exportStatus", "Your JSON export is ready.");
+          } catch (error) { status("exportStatus", error.message); }
+        });
+        document.getElementById("deleteData").addEventListener("click", async () => {
+          if (!window.confirm("Delete this guest profile, memberships, messages, reactions, uploads, and submitted reports? This cannot be undone.")) return;
+          status("deleteStatus", "Deleting your guest data…");
+          try {
+            await request("/api/data", { method: "DELETE" });
+            localStorage.removeItem(key);
+            status("deleteStatus", "Your guest data has been deleted. Returning to chat…");
+            setTimeout(() => { window.location.href = "/"; }, 1500);
+          } catch (error) { status("deleteStatus", error.message); }
+        });
+      })();
+    </script>
+
+  <footer class="site-footer footer-rich footer-atlas">
+    <div class="footer-atlas-inner">
+      <div class="footer-atlas-top">
+        <a class="footer-brand" href="/" aria-label="USA Anime Club home">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span><strong>USA Anime Club</strong><small>Anime fans, together.</small></span>
+        </a>
+        <span class="footer-atlas-badge"><i aria-hidden="true"></i> Anime has no time zone</span>
+        <a class="footer-atlas-contact-link" href="/contact-us/">Contact us <span aria-hidden="true">↗</span></a>
+      </div>
+  
+      <div class="footer-atlas-main">
+        <div class="footer-atlas-copy">
+          <p class="footer-atlas-kicker"><span aria-hidden="true">✦</span> ONE FANDOM · EVERYWHERE</p>
+          <h2>Find your people.<br /><em>From here to everywhere.</em></h2>
+          <p class="footer-atlas-description">Anime has no time zone. Drop into a chat, discover a new fandom, and share the hype with fans around the world.</p>
+          <a class="footer-atlas-cta" href="/">Explore the chats <span aria-hidden="true">↗</span></a>
+        </div>
+        <nav class="footer-atlas-link-group" aria-label="Explore">
+          <h3>Explore</h3>
+          <a href="/about-us/">About us</a>
+          <a href="/guides/">Guides &amp; stories</a>
+          <a href="/community-guidelines/">Community guidelines</a>
+        </nav>
+        <nav class="footer-atlas-link-group" aria-label="Legal">
+          <h3>Legal</h3>
+          <a href="/disclaimer/">Disclaimer</a>
+          <a href="/privacy-policy/">Privacy policy</a>
+          <a href="/terms-and-conditions/">Terms and conditions</a>
+        </nav>
+        <div class="footer-globe-stage" role="img" aria-label="A glowing anime fan globe with connection routes between the United States, United Kingdom, South Korea, and Japan.">
+          <span class="footer-globe-caption">GLOBAL FAN NETWORK <i aria-hidden="true"></i> FANS, NEAR &amp; FAR</span>
+          <svg class="footer-globe-art" viewBox="0 0 520 410" aria-hidden="true" focusable="false">
+            <defs>
+              <radialGradient id="uac-footer-globe-fill" cx="37%" cy="30%" r="78%">
+                <stop offset="0" stop-color="#6945a1" />
+                <stop offset=".58" stop-color="#342052" />
+                <stop offset="1" stop-color="#180d2b" />
+              </radialGradient>
+              <linearGradient id="uac-footer-route" x1="0" y1="1" x2="1" y2="0">
+                <stop stop-color="#c9f551" />
+                <stop offset=".48" stop-color="#ff8bcb" />
+                <stop offset="1" stop-color="#a88bff" />
+              </linearGradient>
+              <clipPath id="uac-footer-globe-clip">
+                <circle cx="260" cy="210" r="145" />
+              </clipPath>
+              <filter id="uac-footer-glow" x="-100%" y="-100%" width="300%" height="300%">
+                <feGaussianBlur stdDeviation="5" result="blur" />
+                <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+              </filter>
+            </defs>
+  
+            <ellipse class="footer-globe-orbit footer-globe-orbit-back" cx="260" cy="210" rx="207" ry="76" transform="rotate(-17 260 210)" />
+            <ellipse class="footer-globe-orbit" cx="260" cy="210" rx="207" ry="76" transform="rotate(17 260 210)" />
+            <circle class="footer-globe-halo" cx="260" cy="210" r="160" />
+            <circle class="footer-globe-sphere" cx="260" cy="210" r="145" />
+            <g clip-path="url(#uac-footer-globe-clip)">
+              <ellipse class="footer-globe-grid" cx="260" cy="210" rx="142" ry="50" />
+              <ellipse class="footer-globe-grid" cx="260" cy="210" rx="142" ry="101" />
+              <ellipse class="footer-globe-grid" cx="260" cy="210" rx="62" ry="144" />
+              <ellipse class="footer-globe-grid" cx="260" cy="210" rx="112" ry="144" />
+              <path class="footer-globe-land" d="M124 150l23-22 33 5 15 15 27 9 7 18-14 14-24 2-12 20-18 4-10 19-17-5-7-24-19-14-7-23-15-7z" />
+              <path class="footer-globe-land" d="M227 171l19-13 21 5 9 13-10 13-21 3-9 15-15-8-8-16z" />
+              <path class="footer-globe-land" d="M246 212l27-5 20 13 8 24-9 27-15 28-13 27-13-9-5-31-14-24-8-23z" />
+              <path class="footer-globe-land" d="M292 151l30-13 35 8 25 18 23 4 12 20-17 15-23-4-10 15-20-2-13 14-16-9-5-22-22-7-9-20z" />
+              <path class="footer-globe-land" d="M354 222l19-5 12 11-4 19-17 9-14-12z" />
+              <path class="footer-globe-route" d="M166 229Q218 128 269 165" />
+              <path class="footer-globe-route" d="M166 229Q269 95 347 201" />
+              <path class="footer-globe-route" d="M166 229Q303 113 374 228" />
+            </g>
+  
+            <g class="footer-globe-marker" transform="translate(166 229)"><circle r="11" /><circle r="4" /><path d="M-7 15l7 10 7-10" /></g>
+            <g class="footer-globe-marker" transform="translate(269 165)"><circle r="10" /><circle r="3.5" /></g>
+            <g class="footer-globe-marker" transform="translate(347 201)"><circle r="10" /><circle r="3.5" /></g>
+            <g class="footer-globe-marker" transform="translate(374 228)"><circle r="11" /><circle r="4" /></g>
+            <g class="footer-globe-label" transform="translate(94 246)"><rect width="55" height="23" rx="11.5" /><text x="27.5" y="15">USA</text></g>
+            <g class="footer-globe-label" transform="translate(238 126)"><rect width="53" height="23" rx="11.5" /><text x="26.5" y="15">UK</text></g>
+            <g class="footer-globe-label" transform="translate(326 164)"><rect width="69" height="23" rx="11.5" /><text x="34.5" y="15">KOREA</text></g>
+            <g class="footer-globe-label" transform="translate(374 246)"><rect width="69" height="23" rx="11.5" /><text x="34.5" y="15">JAPAN</text></g>
+            <path class="footer-globe-spark" d="M121 88l3 9 9 3-9 3-3 9-3-9-9-3 9-3z" />
+            <path class="footer-globe-spark footer-globe-spark-small" d="M421 108l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" />
+            <circle class="footer-globe-star" cx="405" cy="309" r="2" />
+            <circle class="footer-globe-star" cx="119" cy="319" r="2.5" />
+          </svg>
+        </div>
+      </div>
+  
+      <div class="footer-atlas-bottom">
+        <p class="footer-atlas-community"><span>13+</span> community · Be kind, share the joy.</p>
+        <small>© 2026 USA Anime Club</small>
+      </div>
+    </div>
+  </footer>
+  </body>
+</html>
+

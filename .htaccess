@@ -16,6 +16,15 @@ Options -Indexes -MultiViews
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # SEO slug redirects
+  RewriteRule ^about/?$ /about-us/ [R=301,L,NC]
+  RewriteRule ^about/index\.html$ /about-us/ [R=301,L,NC]
+  RewriteRule ^contact/?$ /contact-us/ [R=301,L,NC]
+  RewriteRule ^contact/index\.html$ /contact-us/ [R=301,L,NC]
+  RewriteRule ^privacy/?$ /privacy-policy/ [R=301,L,NC]
+  RewriteRule ^privacy/index\.html$ /privacy-policy/ [R=301,L,NC]
+  RewriteRule ^terms/?$ /terms-and-conditions/ [R=301,L,NC]
+  RewriteRule ^terms/index\.html$ /terms-and-conditions/ [R=301,L,NC]
   RewriteRule ^(?:supabase|work|outputs|\.git|\.github|aws-backend|scripts|tests)(?:/|$) - [F,L]
   RewriteRule ^(?:README\.md|config\.example\.js|serve\.mjs|package\.json|amplify\.jsonc|requirements-dev\.txt|\.gitignore|\.amplifyignore)$ - [F,L]
 </IfModule>
