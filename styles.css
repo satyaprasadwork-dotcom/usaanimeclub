@@ -299,7 +299,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .guides-nav .brand-copy small { color: var(--muted); }
 .guides-nav-link { color: var(--violet-deep); font-size: 12px; font-weight: 800; text-decoration: none; }
 .guides-nav-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.guides-main { max-width: 900px; margin: 0 auto; padding: 65px 28px 90px; }
+.guides-main { max-width: 900px; margin: 0 auto; padding: 65px 28px 34px; }
 .guides-intro { max-width: 690px; padding-bottom: 30px; border-bottom: 1px solid var(--line); }
 .guides-kicker { color: #a24868; font-size: 10px; font-weight: 850; letter-spacing: .13em; }
 .guides-intro h1 { margin: 10px 0 11px; font-family: var(--serif); font-size: clamp(34px,6vw,58px); font-weight: 700; letter-spacing: -.075em; line-height: .98; }
@@ -417,7 +417,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   .guide-title strong { font-size: 13px; }
   .guide-body { padding: 0 15px 17px 56px; font-size: 12px; }
   .guides-nav { min-height: 65px; padding: 0 15px; }
-  .guides-main { padding: 39px 16px 55px; }
+  .guides-main { padding: 39px 16px 30px; }
   .guides-intro h1 { font-size: 39px; }
   .guides-intro p { font-size: 13px; }
 }
@@ -449,7 +449,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .guide-more-card strong { max-width: 28ch; font-family: var(--serif); font-size: 21px; line-height: 1.15; }
 .guide-more-card small { color: var(--ink-soft); font-size: 12px; }
 .guide-more-card b { position: absolute; right: 18px; bottom: 18px; color: var(--violet-deep); font-size: 19px; }
-.policy-main { width: min(880px,100%); margin: 0 auto; padding: clamp(32px,6vw,70px) 22px 72px; }
+.policy-main { width: min(880px,100%); margin: 0 auto; padding: clamp(32px,6vw,70px) 22px 32px; }
 .policy-main h1 { margin: 10px 0 14px; font-family: var(--serif); font-size: clamp(38px,7vw,66px); line-height: .98; letter-spacing: -.06em; }
 .policy-main .policy-lede { max-width: 68ch; margin: 0; color: var(--ink-soft); font-size: clamp(15px,2vw,18px); line-height: 1.7; }
 .policy-updated { margin: 16px 0 34px; color: var(--muted); font-size: 11px; }
