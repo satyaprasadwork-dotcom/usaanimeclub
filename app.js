@@ -344,6 +344,7 @@
       els.messages.innerHTML = renderRoomInfo();
       return;
     }
+    const roomId = state.activeRoomId;
     const rows = activeMessages().slice(-100);
     if (!rows.length) {
       els.messages.innerHTML = `<div class="empty-chat"><div>✧</div><h3>It’s a little quiet in here.</h3><p>Be the first to say hi and make the room feel like home.</p></div>`;
@@ -351,7 +352,12 @@
       els.messages.innerHTML = `<div class="day-divider"><span>${messageHistoryHeading()}</span></div>${rows.map(renderMessage).join("")}`;
       hydrateMediaImages();
     }
-    if (scrollToBottom) requestAnimationFrame(() => { els.messages.scrollTop = els.messages.scrollHeight; });
+    if (scrollToBottom) requestAnimationFrame(() => {
+      if (String(state.activeRoomId) !== String(roomId)) return;
+      els.messages.scrollTop = els.messages.scrollHeight;
+      const history = state.history[roomId];
+      if (history) history.positioned = true;
+    });
   }
 
   function renderSuggestedRooms() {
@@ -590,6 +596,7 @@
 
   async function loadLiveMessages(roomId) {
     if (!state.chat) return;
+    state.history[roomId] = { hasMore: false, positioned: false };
     const cutoff = new Date(Date.now() - messageRetentionMs(roomId)).toISOString();
     const { data, error } = await state.chat.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,reply_to,created_at").eq("room_id", roomId).gte("created_at", cutoff).order("created_at", { ascending: false }).limit(50);
     if (error) {
@@ -598,7 +605,7 @@
       return;
     }
     state.messages[roomId] = (data || []).reverse();
-    state.history[roomId] = { hasMore: (data || []).length === 50 };
+    state.history[roomId] = { hasMore: (data || []).length === 50, positioned: false };
     renderMessages();
     await subscribeRoom(roomId);
   }
@@ -608,7 +615,7 @@
     const roomId = state.activeRoomId;
     const history = state.history[roomId];
     const rows = state.messages[roomId] || [];
-    if (!history?.hasMore || !rows.length) return;
+    if (!history?.hasMore || !history.positioned || !rows.length) return;
     state.loadingOlder = true;
     const beforeHeight = els.messages.scrollHeight;
     const beforeTop = els.messages.scrollTop;
