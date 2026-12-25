@@ -277,7 +277,15 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .create-form { display: grid; gap: 14px; margin-top: 23px; }
 .create-form > label { display: grid; gap: 7px; color: #5a5463; font-size: 11px; font-weight: 800; }
 .create-form textarea { min-height: 82px; padding: 11px 13px; resize: vertical; line-height: 1.5; }
-.create-form select { appearance: none; background-image: linear-gradient(45deg,transparent 50%,#746d80 50%),linear-gradient(135deg,#746d80 50%,transparent 50%); background-position: calc(100% - 18px) 19px,calc(100% - 13px) 19px; background-repeat: no-repeat; background-size: 5px 5px,5px 5px; }
+.create-form select {
+  appearance: none;
+  padding-right: 42px;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='m5 7.5 5 5 5-5' stroke='%23746d80' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 15px center;
+  background-repeat: no-repeat;
+  background-size: 18px 18px;
+}
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 5px; }
 .invite-modal { width: min(100%, 480px); }
 .invite-modal h2 { margin-bottom: 8px; }
@@ -705,7 +713,7 @@ body::before {
 .modal { border-color: rgba(255,255,255,.8); border-radius: 18px 12px 20px 14px; background: var(--paper); }
 .name-modal::before { border-color: rgba(116,70,240,.18); box-shadow: 0 0 0 15px rgba(116,70,240,.04),0 0 0 31px rgba(116,70,240,.025); }
 .name-modal::after { background: var(--coral); }
-.name-form input, .invite-form input, .create-form input, .create-form textarea, .create-form select { border-color: #d9ccba; background: #fff; }
+.name-form input, .invite-form input, .create-form input, .create-form textarea, .create-form select { border-color: #d9ccba; background-color: #fff; }
 .name-form input:focus, .invite-form input:focus, .create-form input:focus, .create-form textarea:focus, .create-form select:focus { border-color: var(--violet); box-shadow: 0 0 0 4px rgba(116,70,240,.1); }
 .primary-button {
   border-color: var(--violet);

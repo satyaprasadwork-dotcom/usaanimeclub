@@ -607,13 +607,8 @@
     }
     setUser(clean, state.user.id);
     closeModal(els.nameModal);
-    const params = new URLSearchParams(window.location.search);
-    const roomKey = params.get("room");
-    const linkedRoom = roomKey && state.rooms.find(room => String(room.id) === roomKey || room.slug === roomKey);
-    await setActiveRoom(linkedRoom?.visibility === "public" ? linkedRoom.id : state.activeRoomId);
-    if (params.has("invite")) { openModal(els.inviteModal, "#inviteInput"); $("#inviteInput").value = window.location.href; }
-    else if (roomKey && linkedRoom?.visibility !== "public") { openModal(els.inviteModal, "#inviteInput"); $("#inviteInput").value = roomKey; }
     showToast(`Welcome in, ${clean} ✦`);
+    await openSharedGroupLink();
     return true;
   }
 
@@ -645,20 +640,34 @@
     return true;
   }
 
-  function copyText(text, successMessage) {
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => showToast(successMessage)).catch(() => showToast(text));
-    else showToast(text);
+  async function copyText(text, successMessage) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const fallback = document.createElement("textarea");
+        fallback.value = text;
+        fallback.setAttribute("readonly", "");
+        fallback.style.position = "fixed";
+        fallback.style.opacity = "0";
+        document.body.appendChild(fallback);
+        fallback.select();
+        const copied = document.execCommand("copy");
+        fallback.remove();
+        if (!copied) throw new Error("Clipboard copy failed");
+      }
+      showToast(successMessage);
+    } catch {
+      showToast(`Copy this group link: ${text}`);
+    }
   }
 
-  async function createRoom(form) {
+  async function createRoom() {
     const name = $("#createRoomName").value.trim();
-    const description = $("#createRoomDescription").value.trim();
-    const topic = $("#createRoomTopic").value.trim();
     const visibility = $("#createRoomVisibility").value;
     if (!state.chat) { showToast("Groups are offline. Try again when the live service reconnects."); return; }
     if (name.length < 3) { $("#createRoomName").focus(); return; }
-    if (topic.length < 2 || topic.length > 48) { $("#createRoomTopic").focus(); showToast("Add a topic between 2 and 48 characters."); return; }
-    const { data, error } = await state.chat.rpc("create_room", { p_name: name, p_description: description, p_topic: topic, p_visibility: visibility });
+    const { data, error } = await state.chat.rpc("create_room", { p_name: name, p_description: "", p_topic: "Anime", p_visibility: visibility });
     if (error) { showToast(error.message?.includes("host") ? "You’ve reached the five group limit." : "Couldn’t create that group. Check the name and try again."); return; }
     const result = Array.isArray(data) ? data[0] : data;
     if (!result?.id) { showToast("The room couldn’t be created. Try again."); return; }
@@ -671,46 +680,85 @@
     else showToast("Your new room is open ✦");
   }
 
-  async function joinByInvite(value) {
-    const clean = value.trim();
-    if (!clean) return;
-    let publicRoomKey = "";
-    let inviteCode = clean;
+  function parseGroupReference(value) {
+    const clean = String(value ?? "").trim();
+    if (!clean) return null;
+    let target = clean;
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(target) && /^(?:www\.)?[^/\s?#]+\.[a-z]{2,}(?::\d+)?(?:[/?#]|$)/i.test(target)) {
+      target = `https://${target}`;
+    }
     try {
-      const url = new URL(clean);
-      publicRoomKey = url.searchParams.get("room") || "";
-      inviteCode = url.searchParams.get("invite") || clean;
-    } catch { /* plain room ID, slug, or private invite code */ }
-
-    const publicRoom = publicRoomKey
-      ? state.rooms.find(item => String(item.id) === publicRoomKey || item.slug === publicRoomKey)
-      : state.rooms.find(item => (String(item.id) === clean || item.slug === clean) && item.visibility === "public");
-    if (publicRoom && publicRoom.visibility === "public") {
-      if (!state.chat) { $("#inviteError").textContent = "Chat is offline. Try again when the live service reconnects."; return; }
-      if (!publicRoom.isMain && !publicRoom.isMember) {
-        const { error } = await state.chat.rpc("join_public_room", { p_room_id: publicRoom.id });
-        if (error) { $("#inviteError").textContent = "That public group couldn’t be joined. Try again."; return; }
+      const url = new URL(target, window.location.origin);
+      const sources = [url.searchParams, new URLSearchParams(url.hash.replace(/^#\??/, ""))];
+      for (const params of sources) {
+        const invite = params.get("invite") || params.get("invite_code") || params.get("code");
+        if (invite) return { kind: "invite", value: invite };
+        const room = params.get("room") || params.get("group") || params.get("group_id");
+        if (room) return { kind: "room", value: room };
       }
-      publicRoom.isMember = true;
+      const pathMatch = url.pathname.match(/^\/(?:groups?|rooms?)\/([^/]+)\/?$/i);
+      if (pathMatch) return { kind: "room", value: decodeURIComponent(pathMatch[1]) };
+    } catch { /* raw group ID, slug, or private invite code */ }
+    return { kind: "raw", value: clean };
+  }
+
+  async function joinByInvite(value) {
+    const reference = parseGroupReference(value);
+    if (!reference) return;
+    $("#inviteError").textContent = "";
+    const roomKey = reference.kind === "room" || reference.kind === "raw" ? reference.value : "";
+    const room = roomKey && state.rooms.find(item => String(item.id) === roomKey || item.slug === roomKey);
+    if (room?.visibility === "private") {
+      if (!room.isMember) {
+        $("#inviteError").textContent = "Private groups need a valid invite link or code.";
+        return;
+      }
       $("#inviteForm").reset();
       closeModal(els.inviteModal);
-      await setActiveRoom(publicRoom.id);
+      await setActiveRoom(room.id);
       showToast("You’re in. Welcome to the group ✦");
       return;
     }
-
-    if (state.chat) {
-      const { data, error } = await state.chat.rpc("join_private_room", { p_invite_code: inviteCode });
-      if (error || !data) { $("#inviteError").textContent = "That invite is expired or not valid."; return; }
-      const roomId = Array.isArray(data) ? data[0]?.room_id || data[0]?.id : data.room_id || data.id || data;
-      await loadLiveRooms();
-      const room = state.rooms.find(item => String(item.id) === String(roomId));
-      if (room) { room.isMember = true; $("#inviteForm").reset(); closeModal(els.inviteModal); await setActiveRoom(room.id); }
+    if (reference.kind === "room" && !room) {
+      $("#inviteError").textContent = "That group link is no longer available. Ask for a fresh link.";
+      return;
+    }
+    if (room?.visibility === "public") {
+      if (!state.chat) { $("#inviteError").textContent = "Chat is offline. Try again when the live service reconnects."; return; }
+      if (!room.isMain && !room.isMember) {
+        const { error } = await state.chat.rpc("join_public_room", { p_room_id: room.id });
+        if (error) { $("#inviteError").textContent = "That public group couldn’t be joined. Try again."; return; }
+      }
+      room.isMember = true;
+      $("#inviteForm").reset();
+      closeModal(els.inviteModal);
+      await setActiveRoom(room.id);
       showToast("You’re in. Welcome to the group ✦");
       return;
     }
+    if (!state.chat) { $("#inviteError").textContent = "Chat is offline. Try again when the live service reconnects."; return; }
+    const inviteCode = reference.value;
+    const { data, error } = await state.chat.rpc("join_private_room", { p_invite_code: inviteCode });
+    if (error || !data) { $("#inviteError").textContent = "That invite is expired or not valid."; return; }
+    const roomId = Array.isArray(data) ? data[0]?.room_id || data[0]?.id : data.room_id || data.id || data;
+    if (!roomId) { $("#inviteError").textContent = "That invite is expired or not valid."; return; }
+    await loadLiveRooms();
+    const invitedRoom = state.rooms.find(item => String(item.id) === String(roomId));
+    if (!invitedRoom) { $("#inviteError").textContent = "That group is no longer available."; return; }
+    invitedRoom.isMember = true;
+    $("#inviteForm").reset();
+    closeModal(els.inviteModal);
+    await setActiveRoom(invitedRoom.id);
+    showToast("You’re in. Welcome to the group ✦");
+  }
 
-    $("#inviteError").textContent = "Chat is offline. Try again when the live service reconnects.";
+  async function openSharedGroupLink() {
+    const reference = parseGroupReference(window.location.href);
+    if (!reference || (reference.kind !== "invite" && reference.kind !== "room")) return;
+    $("#inviteError").textContent = "";
+    openModal(els.inviteModal, "#inviteInput");
+    $("#inviteInput").value = window.location.href;
+    await joinByInvite(window.location.href);
   }
 
   function toggleMessageReaction(messageId, emoji, button) {
@@ -932,6 +980,7 @@
     $("#createRoomForm").addEventListener("submit", event => { event.preventDefault(); createRoom(event.currentTarget); });
     $("#shareRoom").addEventListener("click", async () => {
       const room = currentRoom();
+      if (!room || room.isMain) { showToast("Choose a group to share its link."); return; }
       let invite = state.roomInvites[room.id];
       if (room.visibility === "private" && !invite && state.chat) {
         const { data, error } = await state.chat.rpc("create_room_invite", { p_room_id: room.id });
@@ -942,9 +991,10 @@
       if (room.visibility === "private" && !invite) { showToast("Create a new private invite link and try again."); return; }
       const url = new URL(window.location.href);
       url.search = "";
+      url.hash = "";
       if (room.visibility === "private" && invite) url.searchParams.set("invite", invite);
       else url.searchParams.set("room", room.id);
-      copyText(url.toString(), room.visibility === "private" ? "Private group link copied ✦" : "Group link copied ✦");
+      await copyText(url.toString(), room.visibility === "private" ? "Private group link copied ✦" : "Group link copied ✦");
     });
     $("#profileButton").addEventListener("click", () => { renderNameSuggestions(); openModal(els.nameModal, "#nameInput"); });
     $("#inviteForm").addEventListener("submit", event => { event.preventDefault(); joinByInvite($("#inviteInput").value); });
@@ -966,17 +1016,10 @@
       return;
     } else if (state.user?.display_name) {
       await setActiveRoom(state.rooms.find(room => room.slug === "global")?.id || state.activeRoomId);
+      await openSharedGroupLink();
     } else {
       await renderNameSuggestions();
       openModal(els.nameModal, "#nameInput");
-    }
-    const params = new URLSearchParams(window.location.search);
-    if (params.has("invite") && state.user?.display_name) { openModal(els.inviteModal, "#inviteInput"); $("#inviteInput").value = window.location.href; }
-    if (params.has("room") && state.user?.display_name) {
-      const roomKey = params.get("room");
-      const room = state.rooms.find(item => String(item.id) === roomKey || item.slug === roomKey);
-      if (room?.visibility === "public") setActiveRoom(room.id);
-      else if (roomKey) { openModal(els.inviteModal, "#inviteInput"); $("#inviteInput").value = roomKey; }
     }
     setInterval(() => {
       for (const [roomId, rows] of Object.entries(state.messages)) state.messages[roomId] = rows.filter(row => Date.now() - new Date(row.created_at).getTime() < TWELVE_HOURS);
