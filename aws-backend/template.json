@@ -510,7 +510,8 @@
             "ResourcePath": "/*",
             "HttpMethod": "*",
             "ThrottlingRateLimit": 100,
-            "ThrottlingBurstLimit": 200
+            "ThrottlingBurstLimit": 200,
+            "MetricsEnabled": true
           }
         ]
       }
