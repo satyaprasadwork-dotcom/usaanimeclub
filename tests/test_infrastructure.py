@@ -1,0 +1,33 @@
+import json
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class RestApiCorsTemplateTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.template = json.loads((ROOT / "aws-backend" / "template.json").read_text(encoding="utf-8"))
+        cls.resources = cls.template["Resources"]
+
+    def test_options_uses_mock_integration_with_cors_headers(self):
+        method = self.resources["RestOptionsMethod"]["Properties"]
+        self.assertEqual(method["HttpMethod"], "OPTIONS")
+        self.assertEqual(method["AuthorizationType"], "NONE")
+        integration = method["Integration"]
+        self.assertEqual(integration["Type"], "MOCK")
+        response = integration["IntegrationResponses"][0]
+        headers = response["ResponseParameters"]
+        self.assertIn("authorization,content-type,x-moderator-key", headers["method.response.header.Access-Control-Allow-Headers"])
+        self.assertIn("GET,POST,PUT,DELETE,OPTIONS", headers["method.response.header.Access-Control-Allow-Methods"])
+        self.assertEqual(response["StatusCode"], "204")
+
+    def test_stage_uses_deployment_that_includes_options_method(self):
+        deployment = self.resources["RestDeploymentWithCors"]
+        self.assertIn("RestOptionsMethod", deployment["DependsOn"])
+        self.assertEqual(self.resources["RestStage"]["Properties"]["DeploymentId"], {"Ref": "RestDeploymentWithCors"})
+
+
+if __name__ == "__main__":
+    unittest.main()
