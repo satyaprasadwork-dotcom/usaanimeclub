@@ -1,6 +1,6 @@
 # USA Anime Club
 
-USA Anime Club is an anime-first live chat with Global Chat and user-created public or private Group Chats. It supports guest names, message history for 12 hours in Global Chat and 24 hours in public or private groups, image and GIF attachments, emoji reactions, spoiler marking, reporting, and shareable room links or IDs.
+USA Anime Club is an anime-first live chat with Global Chat and user-created public or private Group Chats. It supports guest names, message history for 12 hours in Global Chat and 24 hours in public or private groups, image and GIF attachments, emoji reactions, spoiler-labeling guidance, reporting, and shareable room links or IDs.
 
 ## Stack
 
@@ -56,8 +56,8 @@ Google's `gtag.js` and Microsoft Clarity are installed on the home page and chat
 ## Privacy and moderation
 
 - The public pages state the owner-provided 13+ age rule and 30-day report retention.
-- `/privacy/` explains guest data and provides JSON export and guest deletion controls. The guest session must still be available in that browser.
-- `/terms/` and `/community-guidelines/` describe the chat terms and reporting process.
+- `/privacy-policy/` explains guest data and provides JSON export and guest deletion controls. The guest session must still be available in that browser.
+- `/terms-and-conditions/` and `/community-guidelines/` describe the chat terms and reporting process.
 - Reports include a report index and expiry time. Old messages, attached media, and reactions are removed when a moderator removes the reported message.
 
 ## Automated checks
@@ -73,7 +73,7 @@ AWS WAF is attached to the regional API Gateway REST API. A rate-based rule bloc
 - Global Chat is open to all guests. The app offers three available name suggestions or accepts a name the user chooses.
 - Members can create public or private groups, browse and join public groups, and share public room IDs or private invite links.
 - Private invites expire after seven days and allow up to 50 uses.
-- Messages support text, emojis, image and GIF uploads, reactions, spoiler marking, and community reports.
+- Messages support text, emojis, image and GIF uploads, reactions, and community reports. Use room topics and clear labels to set spoiler boundaries; the chat does not hide message text.
 - Message reads hide content older than the room’s retention window: 12 hours in Global Chat and 24 hours in public or private groups. The scheduled sweep deletes expired message and media records, and DynamoDB TTL provides a second cleanup path.
 - Images and GIFs are limited to PNG, JPEG, WebP, or GIF and 6 MB per file.
 - Live room presence uses short-lived heartbeats; stale presence records stop counting after 90 seconds.
