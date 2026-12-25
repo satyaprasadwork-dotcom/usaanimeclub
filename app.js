@@ -367,7 +367,7 @@
   async function loadLiveMessages(roomId) {
     if (!state.chat) return;
     const cutoff = new Date(Date.now() - TWELVE_HOURS).toISOString();
-    const { data, error } = await state.chat.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,created_at").eq("room_id", roomId).gte("created_at", cutoff).order("created_at", { ascending: false }).limit(50);
+    const { data, error } = await state.chat.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,reply_to,created_at").eq("room_id", roomId).gte("created_at", cutoff).order("created_at", { ascending: false }).limit(50);
     if (error) {
       console.error(error);
       showToast("Messages couldn’t load. Please try reconnecting.");
@@ -414,25 +414,12 @@
     try {
       const cutoff = new Date(Date.now() - TWELVE_HOURS).toISOString();
       const { data, error } = await state.chat.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,reply_to,created_at").eq("room_id", roomId).gte("created_at", cutoff).order("created_at", { ascending: false }).limit(50);
-      if (!error && String(roomId) === String(state.activeRoomId)) {
-        for (const message of data || []) upsertLiveMessage(message);
+      if (error?.status === 401) {
+        state.chat?.auth.clearSession();
+        state.chat = null;
+        void initChatBackend();
+        return;
       }
-    } finally {
-      state.livePollInFlight = false;
-    }
-  }
-
-  function startLiveMessageFallback(roomId) {
-    if (state.livePollTimer) return;
-    state.livePollTimer = setInterval(() => { void refreshRecentMessages(roomId); }, 2500);
-  }
-
-  async function refreshRecentMessages(roomId) {
-    if (!state.chat || state.livePollInFlight || String(roomId) !== String(state.activeRoomId)) return;
-    state.livePollInFlight = true;
-    try {
-      const cutoff = new Date(Date.now() - TWELVE_HOURS).toISOString();
-      const { data, error } = await state.chat.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,reply_to,created_at").eq("room_id", roomId).gte("created_at", cutoff).order("created_at", { ascending: false }).limit(50);
       if (!error && String(roomId) === String(state.activeRoomId)) {
         for (const message of data || []) upsertLiveMessage(message);
       }
