@@ -110,7 +110,7 @@ def app_user(event):
     token = headers.get("authorization") or headers.get("Authorization") or ""
     user_id = token_user(token.removeprefix("Bearer ").strip())
     if not user_id:
-        raise ChatError("Your chat session expired. Refresh the page to reconnect.", 401)
+        raise ChatError("Your chat session expired. Refresh the page and choose your name again.", 401)
     return user_id
 
 

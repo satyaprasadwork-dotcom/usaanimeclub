@@ -1,10 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="g" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse"><stop stop-color="#ff4ba5"/><stop offset=".52" stop-color="#7b45ff"/><stop offset="1" stop-color="#35d8d0"/></linearGradient>
+    <linearGradient id="uac" x1="5" y1="5" x2="59" y2="59" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ff4ba5"/>
+      <stop offset=".55" stop-color="#7b45ff"/>
+      <stop offset="1" stop-color="#35d8d0"/>
+    </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="18" fill="#24103e"/>
-  <path d="M7 17a10 10 0 0 1 10-10h30a10 10 0 0 1 10 10v30a10 10 0 0 1-10 10H17A10 10 0 0 1 7 47V17Z" fill="url(#g)"/>
-  <path d="M15 43.5 23.4 21h6.2L38 43.5h-6.6l-1.5-4.1h-9.2l-1.5 4.1H15Zm7.5-9h5.2l-2.6-7.2-2.6 7.2Z" fill="#fff"/>
-  <path d="M38.5 43.5V21h5.8v17.4h10.1v5.1H38.5Z" fill="#fff"/>
-  <circle cx="48.6" cy="15.2" r="5.1" fill="#d7ff48"/>
+  <rect width="64" height="64" rx="17" fill="#24103e"/>
+  <rect x="4" y="4" width="56" height="56" rx="15" fill="url(#uac)"/>
+  <text x="32" y="39" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="800" letter-spacing=".2" fill="#fff">UAC</text>
+  <path d="M17 47h30" stroke="#d7ff48" stroke-width="3" stroke-linecap="round"/>
 </svg>

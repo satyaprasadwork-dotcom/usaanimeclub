@@ -86,12 +86,6 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .breadcrumbs strong { color: var(--ink); font-family: var(--serif); font-size: 13px; font-weight: 700; letter-spacing: -.02em; }
 .breadcrumb-slash { color: #c6bfaf; }
 .top-actions { display: flex; align-items: center; gap: 17px; margin-left: auto; }
-.connection-pill { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border: 1px solid #ddcda7; border-radius: 999px; color: #85652c; background: #fff6de; font-size: 9px; font-weight: 800; letter-spacing: .08em; }
-.connection-pill.live { border-color: #9dd8be; color: #1d7751; background: #e2f7ed; }
-.connection-pill.offline { border-color: #f1c0b8; color: #a3463c; background: #fff0ec; }
-.connection-pill.connecting { border-color: #ddcda7; color: #85652c; background: #fff6de; }
-.connection-pill.live:before, .connection-pill.offline:before, .connection-pill.connecting:before { width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: currentColor; content: ""; }
-.connection-pill.live:before { animation: status-pulse 1.6s ease-out infinite; }
 .top-presence, .room-presence { display: inline-flex; align-items: center; gap: 7px; color: #847e8d; font-size: 11px; }
 .top-presence i, .room-presence i, .room-card-count i { width: 7px; height: 7px; border-radius: 50%; background: #40ae7d; box-shadow: 0 0 0 3px rgba(64,174,125,.12); }
 .chat-layout { display: grid; grid-template-columns: minmax(0,1fr) 272px; gap: 20px; height: calc(100vh - 90px); min-height: 550px; max-width: 1500px; margin: 18px auto 0; animation: rise-in .55s cubic-bezier(.2,.75,.2,1) both; }
@@ -329,7 +323,6 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 @keyframes modal-in { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes message-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes status-pulse { 0% { box-shadow: 0 0 0 0 rgba(29,119,81,.3); } 70%,100% { box-shadow: 0 0 0 5px transparent; } }
 @keyframes bob { 0%,100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-5px) rotate(3deg); } }
 
 @media (max-width: 1180px) {
@@ -354,7 +347,6 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   .breadcrumbs { gap: 7px; font-size: 9px; }
   .breadcrumbs strong { max-width: 32vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
   .top-actions { gap: 9px; }
-  .connection-pill { min-height: 24px; padding: 0 8px; font-size: 8px; }
   .top-presence { gap: 5px; font-size: 10px; }
   .chat-layout { height: calc(100dvh - 76px); min-height: 480px; margin-top: 12px; }
   .chat-column { border-radius: 16px 4px 16px 4px; }
@@ -396,7 +388,6 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   .main-area { padding-right: 10px; padding-left: 10px; }
   .breadcrumbs > span:first-child, .breadcrumb-slash { display: none; }
   .top-actions { gap: 6px; }
-  .connection-pill { letter-spacing: .04em; }
   .top-presence { font-size: 9px; }
   .room-heading-copy p { max-width: 41vw; }
   .chat-header-actions { gap: 5px; }
@@ -523,7 +514,7 @@ body::before {
 .room-mark { box-shadow: 0 8px 24px rgba(117,72,255,.13); }
 .primary-button, .send-button { background: linear-gradient(110deg,#7b45ff,#d93fb4); box-shadow: 0 9px 24px rgba(117,72,255,.19); }
 .primary-button:hover, .send-button:hover { filter: saturate(1.2) brightness(1.05); transform: translateY(-1px); }
-.connection-pill.live, .room-presence i, .top-presence i { background-color: #22c99a; }
+.room-presence i, .top-presence i { background-color: #22c99a; }
 .message-bubble { box-shadow: 0 4px 16px rgba(45,18,75,.055); }
 .chat-message.from-me .message-bubble { border-color: #e9ddff; background: linear-gradient(125deg,#fff,#f6efff); }
 .message-highlight { animation: message-ping 1.1s ease; }
@@ -618,9 +609,6 @@ body::before {
 }
 .brand:hover .brand-mark { transform: rotate(9deg) scale(.92); }
 .topbar { border-bottom-color: var(--line); }
-.connection-pill { border-color: var(--line); color: var(--muted); background: var(--paper); }
-.connection-pill.live { border-color: #a6d8a5; color: #276c41; background: #eef8e6; }
-.connection-pill.offline { border-color: #f0b4a8; color: #87373a; background: #ffe9e4; }
 .chat-column {
   border-color: var(--line);
   border-radius: 18px 12px 20px 14px;

@@ -15,6 +15,9 @@
 - [Plan an anime watch order](https://usaanimeclub.com/guides/anime-watch-order/): Organize seasons, films, specials, and a group schedule.
 - [Anime discussion questions](https://usaanimeclub.com/guides/anime-discussion-questions/): Conversation prompts about characters, themes, and craft.
 - [Emoji and chat reactions](https://usaanimeclub.com/guides/emoji-chat-reactions/): Search emojis, react to messages, and use replies well.
+- [Anime chat privacy](https://usaanimeclub.com/guides/anime-chat-privacy/): Understand guest names, room access, invite links, message expiry, reports, and privacy controls.
+- [Plan an anime club discussion](https://usaanimeclub.com/guides/plan-anime-club-discussion/): Set a useful room topic, schedule, spoiler boundary, prompts, and inclusive discussion flow.
+- [Keep an anime group chat active](https://usaanimeclub.com/guides/keep-anime-group-chat-active/): Build a low-pressure rhythm with clear topics, welcoming replies, and healthy conversation pace.
 - [Finding or creating a group](https://usaanimeclub.com/guides/#find-a-group): How public and private anime group rooms work.
 - [Episode boundaries and chat history](https://usaanimeclub.com/guides/#spoilers-and-history): Practical labels for plot details and the 12-hour message window.
 

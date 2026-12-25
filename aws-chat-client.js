@@ -28,7 +28,7 @@
   async function call(path, options = {}, anonymous = false) {
     if (!base) throw new ChatError("The AWS chat backend is not configured.", 503);
     const current = session();
-    if (!anonymous && !current?.access_token) throw new ChatError("Your guest session needs to reconnect.", 401);
+    if (!anonymous && !current?.access_token) throw new ChatError("Your guest session has expired. Please refresh the page.", 401);
     const headers = { ...(options.headers || {}) };
     if (options.body !== undefined) headers["content-type"] = "application/json";
     if (!anonymous) headers.authorization = current.access_token;

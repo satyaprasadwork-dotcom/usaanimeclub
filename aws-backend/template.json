@@ -419,7 +419,10 @@
         },
         "Principal": "appsync.amazonaws.com",
         "SourceArn": {
-          "Fn::Sub": "arn:${AWS::Partition}:appsync:${AWS::Region}:${AWS::AccountId}:apis/${EventsApi}"
+          "Fn::GetAtt": [
+            "EventsApi",
+            "ApiArn"
+          ]
         }
       }
     },

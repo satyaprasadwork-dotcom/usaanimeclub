@@ -43,7 +43,7 @@
     roomList: $("#roomList"), messages: $("#messages"), roomTitle: $("#roomTitle"), roomDescription: $("#roomDescription"), roomEmoji: $("#roomEmoji"),
     roomEyebrow: $("#roomEyebrow"), crumbRoom: $("#crumbRoom"), roomPrivacy: $("#roomPrivacy"), heroOnline: $("#heroOnline"), topOnline: $("#topOnline"),
     suggestedRooms: $("#suggestedRooms"), roomGrid: $("#roomGrid"), chatView: $("#chatView"), directoryView: $("#directoryView"), messageInput: $("#messageInput"), charCount: $("#charCount"),
-    nameModal: $("#nameModal"), nameSuggestions: $("#nameSuggestions"), nameInput: $("#nameInput"), nameError: $("#nameError"), toast: $("#toast"), connectionBadge: $("#connectionBadge"),
+    nameModal: $("#nameModal"), nameSuggestions: $("#nameSuggestions"), nameInput: $("#nameInput"), nameError: $("#nameError"), toast: $("#toast"),
     createModal: $("#createModal"), inviteModal: $("#inviteModal"), sidebar: $("#sidebar"), mobileScrim: $("#mobileScrim"),
     attachInput: $("#attachInput"), gifInput: $("#gifInput"), attachmentPreview: $("#attachmentPreview"), attachmentThumb: $("#attachmentThumb"), attachmentLabel: $("#attachmentLabel"),
     replyPreview: $("#replyPreview"), replyPreviewText: $("#replyPreviewText"), emojiPicker: $("#emojiPicker"), emojiSearch: $("#emojiSearch"), emojiCategories: $("#emojiCategories"), emojiGrid: $("#emojiGrid"), emojiCount: $("#emojiCount")
@@ -53,11 +53,6 @@
   function formatTime(value) { return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(value)); }
   function currentRoom() { return state.rooms.find(room => String(room.id) === String(state.activeRoomId)) || null; }
   function activeMessages() { return (state.messages[state.activeRoomId] || []).filter(message => Date.now() - new Date(message.created_at).getTime() < TWELVE_HOURS); }
-  function setConnectionBadge(text, kind) {
-    if (!els.connectionBadge) return;
-    els.connectionBadge.textContent = text;
-    els.connectionBadge.className = `connection-pill ${kind || ""}`;
-  }
   function openModal(modal, focusSelector) {
     if (!modal) return;
     if (modal.classList.contains("hidden")) modalReturnFocus.set(modal, document.activeElement);
@@ -290,7 +285,6 @@
     disableChatControls();
     const config = window.USAA_CONFIG || {};
     if (!config.chatApiUrl || !config.eventsApiId) {
-      setConnectionBadge("NOT CONNECTED", "offline");
       showConnectionState("Live chat is not connected", "The AWS chat backend is not configured yet.");
       state.connecting = false;
       return false;
@@ -309,7 +303,6 @@
       await loadLiveRooms();
     };
     try {
-      setConnectionBadge("CONNECTING", "connecting");
       connectionStep = "loading the AWS chat client";
       if (!window.USAAChat?.createClient) throw new Error("AWS chat client did not load.");
       state.chat = await window.USAAChat.createClient(config);
@@ -324,7 +317,6 @@
         session = await createGuestSession();
         await loadSessionData(session);
       }
-      setConnectionBadge("CONNECTING", "connecting");
       enableChatControls();
       if (state.user.display_name) {
         setUser(state.user.display_name, session.user.id);
@@ -336,8 +328,7 @@
       console.error("AWS chat backend connection failed [" + connectionStep + "] (" + (error?.status || "no status") + "): " + (error?.message || String(error)));
       state.chat = null;
       state.user = null;
-      setConnectionBadge("OFFLINE", "offline");
-      showConnectionState("Couldn’t connect to chat", "Reconnecting automatically. You can also try again.", true);
+      showConnectionState("Couldn’t connect to chat", "The chat service is temporarily unavailable. You can try again.", true);
       if (!state.reconnectTimer) {
         const delay = Math.min(30000, 1500 * (2 ** Math.min(state.reconnectAttempts, 5)));
         state.reconnectAttempts = Math.min(state.reconnectAttempts + 1, 5);
@@ -378,7 +369,7 @@
     const { data, error } = await state.chat.from("messages").select("id,room_id,user_id,display_name,body,is_spoiler,media_path,media_kind,reactions,reply_to,created_at").eq("room_id", roomId).gte("created_at", cutoff).order("created_at", { ascending: false }).limit(50);
     if (error) {
       console.error(error);
-      showToast("Messages couldn’t load. Please try reconnecting.");
+      showToast("Messages didn’t load. Try again shortly.");
       return;
     }
     state.messages[roomId] = (data || []).reverse();
@@ -478,15 +469,12 @@
       if (String(roomId) === String(state.activeRoomId)) renderRoomHeader();
     });
     state.activeChannels = [messages, presence];
-    setConnectionBadge("CONNECTING", "connecting");
     messages.subscribe(status => {
       if (status === "SUBSCRIBED") {
         if (state.livePollTimer) clearInterval(state.livePollTimer);
         state.livePollTimer = null;
         state.connectionAlertShown = false;
-        setConnectionBadge("LIVE", "live");
       } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-        setConnectionBadge("RECONNECTING", "connecting");
         startLiveMessageFallback(roomId);
         if (!state.connectionAlertShown) {
           showToast("Live updates paused. New messages will keep syncing.");
@@ -599,7 +587,7 @@
       return false;
     }
     els.nameError.textContent = "";
-    if (!state.chat || !state.user?.id) { els.nameError.textContent = "Chat is offline. Refresh when the live service is available."; return false; }
+    if (!state.chat || !state.user?.id) { els.nameError.textContent = "Chat is temporarily unavailable. Please try again shortly."; return false; }
     const { data, error } = await state.chat.rpc("claim_display_name", { p_display_name: clean });
     if (error || !data) {
       els.nameError.textContent = error?.message?.includes("taken") || data === false ? "That name is taken. Pick another one." : "That name didn’t stick. Try again.";
@@ -616,7 +604,7 @@
     const text = body.trim();
     const file = state.pendingFile;
     if ((!text && !file) || !state.user) return false;
-    if (!state.chat) { showToast("Chat is offline. Try again when the live service reconnects."); return false; }
+    if (!state.chat) { showToast("Chat is temporarily offline. Try again shortly."); return false; }
     const mediaType = file ? attachmentMimeType(file) : "";
     const mediaKind = mediaType === "image/gif" ? "gif" : file ? "image" : null;
     let mediaPath = null;
@@ -668,7 +656,7 @@
   async function createRoom() {
     const name = $("#createRoomName").value.trim();
     const visibility = $("#createRoomVisibility").value;
-    if (!state.chat) { showToast("Groups are offline. Try again when the live service reconnects."); return; }
+    if (!state.chat) { showToast("Groups are temporarily unavailable. Please try again shortly."); return; }
     if (name.length < 3) { $("#createRoomName").focus(); return; }
     const { data, error } = await state.chat.rpc("create_room", { p_name: name, p_description: "", p_topic: "Anime", p_visibility: visibility });
     if (error) { showToast(error.message?.includes("host") ? "You’ve reached the five group limit." : "Couldn’t create that group. Check the name and try again."); return; }
@@ -727,7 +715,7 @@
       return;
     }
     if (room?.visibility === "public") {
-      if (!state.chat) { $("#inviteError").textContent = "Chat is offline. Try again when the live service reconnects."; return; }
+      if (!state.chat) { $("#inviteError").textContent = "Chat is temporarily offline. Try again shortly."; return; }
       if (!room.isMain && !room.isMember) {
         const { error } = await state.chat.rpc("join_public_room", { p_room_id: room.id });
         if (error) { $("#inviteError").textContent = "That public group couldn’t be joined. Try again."; return; }
@@ -739,7 +727,7 @@
       showToast("You’re in. Welcome to the group ✦");
       return;
     }
-    if (!state.chat) { $("#inviteError").textContent = "Chat is offline. Try again when the live service reconnects."; return; }
+    if (!state.chat) { $("#inviteError").textContent = "Chat is temporarily offline. Try again shortly."; return; }
     const inviteCode = reference.value;
     const { data, error } = await state.chat.rpc("join_private_room", { p_invite_code: inviteCode });
     if (error || !data) { $("#inviteError").textContent = "That invite is expired or not valid."; return; }
@@ -766,7 +754,7 @@
 
   function toggleMessageReaction(messageId, emoji, button) {
     const message = activeMessages().find(row => String(row.id) === String(messageId));
-    if (!message || !state.chat) { showToast("Chat is offline. Try again when the live service reconnects."); return; }
+    if (!message || !state.chat) { showToast("Chat is temporarily offline. Try again shortly."); return; }
     if (button) button.disabled = true;
     state.chat.rpc("toggle_message_reaction", { p_message_id: messageId, p_emoji: emoji }).then(({ data, error }) => {
       if (error) { showToast("That reaction couldn’t be saved. Try again."); return; }
@@ -818,7 +806,7 @@
     }
     const report = event.target.closest("[data-report]");
     if (report) {
-      if (!state.chat) { showToast("Chat is offline. Try again when the live service reconnects."); return; }
+      if (!state.chat) { showToast("Chat is temporarily offline. Try again shortly."); return; }
       state.chat.rpc("report_message", { p_message_id: report.dataset.report, p_reason: "Community report" }).then(({ error }) => showToast(error ? "Couldn’t send report." : "Thanks — your report was submitted."));
     }
   }
