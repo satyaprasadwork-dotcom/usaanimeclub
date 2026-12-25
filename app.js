@@ -34,6 +34,9 @@
     groupFilter: "All",
     nameChoices: [],
     roomInvites: {},
+    directoryInvitePreview: null,
+    directoryInvitePreviewTimer: null,
+    directoryInvitePreviewRequest: 0,
     history: {},
     loadingOlder: false,
     toastTimer: null,
@@ -294,15 +297,17 @@
     const choices = state.rooms.filter(room => room.id !== state.activeRoomId && room.id !== "global" && room.visibility === "public").slice(0, 3);
     els.suggestedRooms.innerHTML = choices.length
       ? choices.map(room => `<button class="suggestion-room" type="button" data-room="${escapeHtml(room.id)}"><span class="suggestion-art" style="--room-color:${escapeHtml(room.color || "#e8e2ff")}">${escapeHtml(room.name.trim().charAt(0).toUpperCase())}</span><span class="suggestion-copy"><strong>${escapeHtml(room.name)}</strong><small>${escapeHtml(room.topic || "Anime")} · Public group</small></span><span class="suggestion-live">↗</span></button>`).join("")
-      : `<div class="suggestions-empty">No public groups yet. Create one and start the conversation.</div>`;
-  }
-
-  function renderDirectory() {
+     function renderDirectory() {
     const rawQuery = $("#roomSearch").value.trim();
     const query = rawQuery.toLowerCase();
     const reference = parseGroupReference(rawQuery);
-    const roomKey = reference && (reference.kind === "room" || reference.kind === "raw") ? reference.value.toLowerCase() : "";
-    const rooms = state.rooms.filter(room => {
+    const invitePreview = reference?.kind === "invite" && state.directoryInvitePreview?.code === reference.value
+      ? state.directoryInvitePreview
+      : null;
+    const roomKey = reference && (reference.kind === "room" || reference.kind === "raw")
+      ? reference.value.toLowerCase()
+      : invitePreview?.room?.id ? String(invitePreview.room.id).toLowerCase() : "";
+    let rooms = state.rooms.filter(room => {
       if (room.id === "global" || room.isMain) return false;
       if (room.visibility === "private" && !room.isMember) return false;
       const matchesCategory = state.groupFilter === "All" || room.visibility === state.groupFilter.toLowerCase();
@@ -313,16 +318,62 @@
         || Boolean(roomKey && (roomId === roomKey || roomSlug === roomKey));
       return matchesCategory && matchesQuery;
     });
+    const previewRoom = invitePreview?.status === "ready" ? invitePreview.room : null;
+    if (previewRoom && state.groupFilter !== "Public" && !rooms.some(room => String(room.id) === String(previewRoom.id))) {
+      rooms.unshift({ ...previewRoom, isMember: false, isInvitePreview: true, inviteCode: rawQuery });
+    }
     els.roomGrid.innerHTML = rooms.length ? rooms.map(room => {
+      const isInvitePreview = Boolean(room.isInvitePreview);
       const isActive = String(room.id) === String(state.activeRoomId);
-      const actionText = room.isMember ? (isActive ? "You’re here ✓" : "Open ↗") : "Join group ↗";
-      const actionLabel = room.isMember ? (isActive ? `Current group: ${room.name}` : `Open group: ${room.name}`) : `Join group: ${room.name}`;
-      return `<article class="room-card" role="button" tabindex="0" data-card-room="${escapeHtml(room.id)}" aria-label="${escapeHtml(actionLabel)}"><div class="room-card-top"><span class="room-card-art" style="--tile:${escapeHtml(room.color || "#f4e8ff")}">${escapeHtml(room.emoji || "✦")}</span><span class="room-card-count">${room.visibility === "private" ? "Private" : "Public"}</span></div><h3>${escapeHtml(room.name)}</h3><p>${escapeHtml(room.description || "Find your people and talk about the things you love.")}</p><div class="room-card-bottom"><span class="topic-chip">${escapeHtml(room.topic || "Anime")}</span><span class="join-room-button" aria-hidden="true">${actionText}</span></div></article>`;
-    }).join("") : query
-      ? `<div class="empty-directory"><span>✦</span><strong>No groups found for that search.</strong><small>Try a group name, or use Join with link or ID.</small></div>`
-      : `<div class="empty-directory"><span>✦</span><strong>No public groups yet.</strong><small>Create a group and invite people who share your fandom.</small></div>`;
+      const actionText = isInvitePreview ? "Join group ↗" : room.isMember ? (isActive ? "You’re here ✓" : "Open ↗") : "Join group ↗";
+      const actionLabel = isInvitePreview ? `Join private group: ${room.name}` : room.isMember ? (isActive ? `Current group: ${room.name}` : `Open group: ${room.name}`) : `Join group: ${room.name}`;
+      const cardTarget = isInvitePreview ? `data-card-invite="${escapeHtml(room.inviteCode)}"` : `data-card-room="${escapeHtml(room.id)}"`;
+      return `<article class="room-card" role="button" tabindex="0" ${cardTarget} aria-label="${escapeHtml(actionLabel)}"><div class="room-card-top"><span class="room-card-art" style="--tile:${escapeHtml(room.color || "#f4e8ff")}">${escapeHtml(room.emoji || "✦")}</span><span class="room-card-count">${room.visibility === "private" ? "Private" : "Public"}</span></div><h3>${escapeHtml(room.name)}</h3><p>${escapeHtml(room.description || "Find your people and talk about the things you love.")}</p><div class="room-card-bottom"><span class="topic-chip">${escapeHtml(room.topic || "Anime")}</span><span class="join-room-button" aria-hidden="true">${actionText}</span></div></article>`;
+    }).join("") : invitePreview?.status === "loading"
+      ? `<div class="empty-directory"><span>✦</span><strong>Looking up this invite…</strong><small>Checking for an available private group.</small></div>`
+      : invitePreview?.status === "error"
+        ? `<div class="empty-directory"><span>✦</span><strong>This invite isn’t available.</strong><small>It may have expired or reached its use limit.</small></div>`
+        : invitePreview?.status === "ready" && state.groupFilter === "Public"
+          ? `<div class="empty-directory"><span>✦</span><strong>This is a private group.</strong><small>Select All groups or Private to see the invite result.</small></div>`
+          : query
+            ? `<div class="empty-directory"><span>✦</span><strong>No groups found for that search.</strong><small>Try a group name, or use Join with link or ID.</small></div>`
+            : `<div class="empty-directory"><span>✦</span><strong>No public groups yet.</strong><small>Create a group and invite people who share your fandom.</small></div>`;
     const heading = $("#directoryHeading");
     if (heading) heading.textContent = `${state.groupFilter} groups`;
+  }
+
+  function searchDirectory() {
+    const reference = parseGroupReference($("#roomSearch").value.trim());
+    const code = reference?.kind === "invite" ? reference.value : "";
+    clearTimeout(state.directoryInvitePreviewTimer);
+    const requestId = ++state.directoryInvitePreviewRequest;
+    if (!code) {
+      state.directoryInvitePreview = null;
+      renderDirectory();
+      return;
+    }
+    if (state.directoryInvitePreview?.code === code && state.directoryInvitePreview.status === "ready") {
+      renderDirectory();
+      return;
+    }
+    state.directoryInvitePreview = { code, status: "loading", room: null };
+    renderDirectory();
+    state.directoryInvitePreviewTimer = setTimeout(async () => {
+      if (!state.chat) {
+        if (requestId === state.directoryInvitePreviewRequest) {
+          state.directoryInvitePreview = { code, status: "error" };
+          renderDirectory();
+        }
+        return;
+      }
+      const { data, error } = await state.chat.rpc("preview_private_room", { p_invite_code: code });
+      const latest = parseGroupReference($("#roomSearch").value.trim());
+      if (requestId !== state.directoryInvitePreviewRequest || latest?.kind !== "invite" || latest.value !== code) return;
+      state.directoryInvitePreview = error || !data?.id
+        ? { code, status: "error" }
+        : { code, status: "ready", room: data };
+      renderDirectory();
+    }, 300);
   }
 
   function openDirectory() {
@@ -1022,6 +1073,8 @@
         void initChatBackend();
         return;
       }
+      const inviteCard = event.target.closest("[data-card-invite]");
+      if (inviteCard) { void joinByInvite(inviteCard.dataset.cardInvite); return; }
       const roomCard = event.target.closest("[data-card-room]");
       if (roomCard) { void setActiveRoom(roomCard.dataset.cardRoom); return; }
       const roomButton = event.target.closest("[data-room]");
@@ -1033,6 +1086,12 @@
     });
     els.messages.addEventListener("click", handleMessageClick);
     els.roomGrid.addEventListener("keydown", event => {
+      const inviteCard = event.target.closest("[data-card-invite]");
+      if (inviteCard && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        void joinByInvite(inviteCard.dataset.cardInvite);
+        return;
+      }
       const roomCard = event.target.closest("[data-card-room]");
       if (!roomCard || (event.key !== "Enter" && event.key !== " ")) return;
       event.preventDefault();
@@ -1138,7 +1197,7 @@
     $("#inviteForm").addEventListener("submit", event => { event.preventDefault(); joinByInvite($("#inviteInput").value); });
     $("#mobileMenu").addEventListener("click", () => { els.sidebar.classList.add("is-open"); els.mobileScrim.classList.add("is-open"); });
     els.mobileScrim.addEventListener("click", closeSidebar);
-    $("#roomSearch").addEventListener("input", renderDirectory);
+    $("#roomSearch").addEventListener("input", searchDirectory);
     $("#categoryPills").addEventListener("click", event => { const button = event.target.closest("[data-category]"); if (!button) return; state.groupFilter = button.dataset.category; document.querySelectorAll(".filter-tab").forEach(pill => pill.classList.toggle("selected", pill === button)); renderDirectory(); });
     els.messages.addEventListener("scroll", () => {
       if (els.messages.scrollHeight - els.messages.scrollTop - els.messages.clientHeight < 40) $("#newMessagePill").classList.add("hidden");
