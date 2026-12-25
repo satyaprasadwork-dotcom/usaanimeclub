@@ -23,6 +23,8 @@
     emojiCategory: "All",
     emojiFiltered: [],
     emojiShown: 0,
+    emojiCaretStart: 0,
+    emojiCaretEnd: 0,
     groupFilter: "All",
     nameChoices: [],
     roomInvites: {},
@@ -879,18 +881,30 @@
       return;
     }
     state.reactionTarget = reactionMessageId;
+    if (reactionMessageId === null) {
+      state.emojiCaretStart = els.messageInput.selectionStart ?? els.messageInput.value.length;
+      state.emojiCaretEnd = els.messageInput.selectionEnd ?? state.emojiCaretStart;
+    }
     state.emojiCategory = "All";
     els.emojiSearch.value = "";
     renderEmojiCategories();
     renderEmojiResults();
     els.emojiPicker.classList.remove("hidden");
     const rect = trigger.getBoundingClientRect();
-    const width = Math.min(360, window.innerWidth - 20);
-    const height = Math.min(390, window.innerHeight - 24);
-    const left = Math.max(10, Math.min(rect.left, window.innerWidth - width - 10));
-    const top = Math.max(10, Math.min(rect.top - height - 8, window.innerHeight - height - 10));
-    els.emojiPicker.style.left = `${left}px`;
-    els.emojiPicker.style.top = `${top}px`;
+    const pickerWidth = els.emojiPicker.offsetWidth || Math.min(390, window.innerWidth - 20);
+    const pickerHeight = els.emojiPicker.offsetHeight || Math.min(430, window.innerHeight - 24);
+    const margin = 10;
+    const gap = 8;
+    const maxLeft = Math.max(margin, window.innerWidth - pickerWidth - margin);
+    const left = Math.max(margin, Math.min(rect.left, maxLeft));
+    const roomBelow = window.innerHeight - rect.bottom - margin;
+    const roomAbove = rect.top - margin;
+    const placeBelow = roomBelow >= pickerHeight + gap || roomBelow >= roomAbove;
+    const preferredTop = placeBelow ? rect.bottom + gap : rect.top - pickerHeight - gap;
+    const maxTop = Math.max(margin, window.innerHeight - pickerHeight - margin);
+    const top = Math.max(margin, Math.min(preferredTop, maxTop));
+    els.emojiPicker.style.left = left + "px";
+    els.emojiPicker.style.top = top + "px";
   }
 
   function renderReplyPreview() {
@@ -977,11 +991,14 @@
         toggleMessageReaction(messageId, emoji);
         return;
       }
-      const start = els.messageInput.selectionStart;
-      els.messageInput.setRangeText(emoji, start, els.messageInput.selectionEnd, "end");
+      const length = els.messageInput.value.length;
+      const start = Math.min(state.emojiCaretStart ?? els.messageInput.selectionStart ?? length, length);
+      const end = Math.min(Math.max(start, state.emojiCaretEnd ?? start), length);
+      els.messageInput.setRangeText(emoji, start, end, "end");
       els.messageInput.dispatchEvent(new Event("input", { bubbles: true }));
+      state.emojiCaretStart = els.messageInput.selectionStart;
+      state.emojiCaretEnd = els.messageInput.selectionEnd;
       els.messageInput.focus();
-      els.emojiPicker.classList.add("hidden");
     });
     $("#cancelReply").addEventListener("click", () => {
       state.replyTo = null;
