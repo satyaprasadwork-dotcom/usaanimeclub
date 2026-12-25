@@ -672,11 +672,43 @@
         ]
       }
     },
+    "RestDefault4xxCors": {
+      "Type": "AWS::ApiGateway::GatewayResponse",
+      "Properties": {
+        "RestApiId": {
+          "Ref": "RestApi"
+        },
+        "ResponseType": "DEFAULT_4XX",
+        "ResponseParameters": {
+          "gatewayresponse.header.Access-Control-Allow-Headers": "'authorization,content-type,x-moderator-key'",
+          "gatewayresponse.header.Access-Control-Allow-Methods": "'GET,POST,PUT,DELETE,OPTIONS'",
+          "gatewayresponse.header.Access-Control-Allow-Origin": "'*'",
+          "gatewayresponse.header.Access-Control-Max-Age": "'600'"
+        }
+      }
+    },
+    "RestDefault5xxCors": {
+      "Type": "AWS::ApiGateway::GatewayResponse",
+      "Properties": {
+        "RestApiId": {
+          "Ref": "RestApi"
+        },
+        "ResponseType": "DEFAULT_5XX",
+        "ResponseParameters": {
+          "gatewayresponse.header.Access-Control-Allow-Headers": "'authorization,content-type,x-moderator-key'",
+          "gatewayresponse.header.Access-Control-Allow-Methods": "'GET,POST,PUT,DELETE,OPTIONS'",
+          "gatewayresponse.header.Access-Control-Allow-Origin": "'*'",
+          "gatewayresponse.header.Access-Control-Max-Age": "'600'"
+        }
+      }
+    },
     "RestDeploymentWithCors": {
       "Type": "AWS::ApiGateway::Deployment",
       "DependsOn": [
         "RestProxyMethod",
-        "RestOptionsMethod"
+        "RestOptionsMethod",
+        "RestDefault4xxCors",
+        "RestDefault5xxCors"
       ],
       "Properties": {
         "RestApiId": {
