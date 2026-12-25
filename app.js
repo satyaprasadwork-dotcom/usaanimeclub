@@ -758,7 +758,13 @@
     setUser(clean, state.user.id);
     closeModal(els.nameModal);
     showToast(`Welcome in, ${clean} ✦`);
-    await openSharedGroupLink();
+    const sharedReference = parseGroupReference(window.location.href);
+    if (sharedReference?.kind === "invite" || sharedReference?.kind === "room") {
+      await openSharedGroupLink();
+    } else {
+      const globalRoom = state.rooms.find(room => room.isMain || room.slug === "global");
+      if (globalRoom) await setActiveRoom(globalRoom.id);
+    }
     return true;
   }
 
