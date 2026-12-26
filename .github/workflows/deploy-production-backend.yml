@@ -62,8 +62,14 @@ jobs:
 
           package_key = f"deploy-packages/usaanimeclub-production-chat-{os.environ['GITHUB_SHA'][:12]}.zip"
           bucket = "usaanimeclub-production-media-436847501737-ap-south-1"
-          for resource_name in ("ChatHandler", "EventAuthorizer"):
-              template["Resources"][resource_name]["Properties"]["Code"] = {
+          production_handlers = {
+              "ChatHandler": "handler.lambda_handler",
+              "EventAuthorizer": "authorizer.lambda_handler",
+          }
+          for resource_name, handler_name in production_handlers.items():
+              properties = template["Resources"][resource_name]["Properties"]
+              properties["Handler"] = handler_name
+              properties["Code"] = {
                   "S3Bucket": bucket,
                   "S3Key": package_key,
               }

@@ -41,6 +41,13 @@ class RestApiCorsTemplateTests(unittest.TestCase):
         self.assertEqual(self.resources["RestStage"]["Properties"]["DeploymentId"], {"Ref": "RestDeploymentWithExplicitSiteCors"})
 
 
+    def test_production_lambda_handlers_match_packaged_modules(self):
+        workflow = (ROOT / ".github" / "workflows" / "deploy-production-backend.yml").read_text(encoding="utf-8")
+        self.assertIn('"ChatHandler": "handler.lambda_handler"', workflow)
+        self.assertIn('"EventAuthorizer": "authorizer.lambda_handler"', workflow)
+        self.assertIn('package.write("aws-backend/handler.py", arcname="handler.py")', workflow)
+        self.assertIn('package.write("aws-backend/authorizer.py", arcname="authorizer.py")', workflow)
+
     def test_inline_lambda_handlers_match_zipfile_module_name(self):
         chat_handler = self.resources["ChatHandler"]["Properties"]
         self.assertEqual(chat_handler["Code"].get("ZipFile"), "__HANDLER_SOURCE__")
