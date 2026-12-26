@@ -366,7 +366,7 @@
         "FunctionName": "usaanimeclub-preview-chat",
         "Description": "Guest sessions, rooms, messages, media, moderation, and AppSync event authorization",
         "Runtime": "python3.12",
-        "Handler": "handler.lambda_handler",
+        "Handler": "index.lambda_handler",
         "Role": {
           "Fn::GetAtt": [
             "ChatRole",
