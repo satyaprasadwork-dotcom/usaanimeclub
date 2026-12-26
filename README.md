@@ -59,6 +59,7 @@ Google's `gtag.js` and Microsoft Clarity are installed on the home page and chat
 - `/privacy-policy/` explains guest data and provides JSON export and guest deletion controls. The guest session must still be available in that browser.
 - `/terms-and-conditions/` and `/community-guidelines/` describe the chat terms and reporting process.
 - Reports include a report index and expiry time. Old messages, attached media, and reactions are removed when a moderator removes the reported message.
+- Chat messages containing external links or common promotional phrases are rejected before saving or broadcasting. Links on `usaanimeclub.com` are allowed.
 
 ## Automated checks
 
