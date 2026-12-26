@@ -41,5 +41,11 @@ class RestApiCorsTemplateTests(unittest.TestCase):
         self.assertEqual(self.resources["RestStage"]["Properties"]["DeploymentId"], {"Ref": "RestDeploymentWithExplicitSiteCors"})
 
 
+    def test_inline_chat_lambda_handler_matches_zipfile_module_name(self):
+        chat_handler = self.resources["ChatHandler"]["Properties"]
+        self.assertEqual(chat_handler["Code"].get("ZipFile"), "__HANDLER_SOURCE__")
+        self.assertEqual(chat_handler["Handler"], "index.lambda_handler")
+
+
 if __name__ == "__main__":
     unittest.main()
