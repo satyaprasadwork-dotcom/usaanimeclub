@@ -30,6 +30,55 @@ GROUP_MESSAGE_TTL = 24 * 60 * 60
 GROUP_ROOM_TTL = 24 * 60 * 60
 REPORT_TTL = 30 * 24 * 60 * 60
 PRESENCE_TTL = 90
+ALLOWED_LINK_HOST = "usaanimeclub.com"
+_EXTERNAL_LINK_PATTERN = re.compile(
+    r"(?i)(?<![\w@.-])(?:(?:https?|hxxps?)://|www\.)[^\s<>{}\"']+"
+    r"|(?<![\w@.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d{1,5})?(?:/[^\s<>{}\"']*)?"
+)
+_PROMOTIONAL_MESSAGE_PATTERNS = (
+    re.compile(
+        r"\b(?:join|check out|visit|support|buy from)\s+(?:my|our)\s+"
+        r"(?:discord|server|channel|shop|store|patreon|ko-?fi|twitch|youtube|tiktok|instagram)\b",
+        re.IGNORECASE
+    ),
+    re.compile(
+        r"\b(?:follow|subscribe)\s+(?:me|us)\s+on\s+"
+        r"(?:instagram|youtube|tiktok|twitch|x|twitter|discord|patreon)\b",
+        re.IGNORECASE
+    ),
+    re.compile(
+        r"\b(?:promo(?:tional)?\s+code|discount\s+code|coupon\s+code|affiliate\s+(?:link|code|offer)|"
+        r"sponsored\s+(?:post|content)|paid promotion|limited[\s-]time offer|special offer|"
+        r"commissions?\s+(?:are\s+)?open|orders?\s+open|(?:buy|shop|order) now)\b",
+        re.IGNORECASE
+    ),
+    re.compile(
+        r"\b(?:dm|message)\s+me\s+(?:for\s+(?:prices|orders|commissions)|to\s+order)\b",
+        re.IGNORECASE
+    ),
+    re.compile(
+        r"\b(?:selling|buy|order)\s+(?:my|our)\s+(?:merch|art|prints?|products?|commissions?)\b",
+        re.IGNORECASE
+    ),
+)
+
+
+def message_moderation_reason(body):
+    normalized = re.sub(r"(?i)\bhxxp(s?)://", r"http\1://", body)
+    normalized = re.sub(
+        r"(?i)(?:\[\s*(?:\.|dot)\s*\]|\(\s*(?:\.|dot)\s*\))",
+        ".",
+        normalized
+    )
+    for match in _EXTERNAL_LINK_PATTERN.finditer(normalized):
+        candidate = match.group(0).rstrip(".,!?;:)]}")
+        parsed = urlparse(candidate if "://" in candidate else f"//{candidate}")
+        host = (parsed.hostname or "").rstrip(".").casefold()
+        if not host or (host != ALLOWED_LINK_HOST and not host.endswith(f".{ALLOWED_LINK_HOST}")):
+            return "External links aren't allowed. USA Anime Club room and invite links are okay."
+    if any(pattern.search(body) for pattern in _PROMOTIONAL_MESSAGE_PATTERNS):
+        return "Promotional messages aren't allowed in chat."
+    return None
 
 
 def message_ttl_for_room(room_id):
@@ -585,6 +634,9 @@ def send_message(room_id, user_id, data):
         if is_conditional_failure(exc):
             raise ChatError("Slow down a sec — let the room catch up.", 429)
         raise
+    moderation_reason = message_moderation_reason(body)
+    if moderation_reason:
+        raise ChatError(moderation_reason, 422)
     created = datetime.now(timezone.utc).isoformat()
     message_id = uuid.uuid4().hex
     item = {
