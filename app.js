@@ -435,6 +435,14 @@
             : `<div class="empty-directory"><span>✦</span><strong>No groups yet.</strong><small>Create a group or join with a link or ID.</small></div>`;
     const heading = $("#directoryHeading");
     if (heading) heading.textContent = `${state.groupFilter} groups`;
+    const caption = $("#directoryCaption");
+    if (caption) {
+      caption.textContent = state.groupFilter === "Private"
+        ? "Private groups are invite-only. Join with a valid invite link or code."
+        : state.groupFilter === "Public"
+          ? "Public groups can be joined by anyone."
+          : "Public groups can be joined by anyone, and private groups require an invite.";
+    }
   }
 
   function searchDirectory() {
