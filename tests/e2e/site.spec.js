@@ -87,6 +87,13 @@ test("private group empty state explains how to join", async ({ page }) => {
 
   await expect(page.getByText("No private groups yet.", { exact: true })).toBeVisible();
   await expect(page.getByText("Private groups are invite-only. Join with a link or ID.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Private groups are invite-only. Join with a valid invite link or code.", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Public", exact: true }).click();
+  await expect(page.getByText("Public groups can be joined by anyone.", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "All groups", exact: true }).click();
+  await expect(page.getByText("Public groups can be joined by anyone, and private groups require an invite.", { exact: true })).toBeVisible();
 });
 
 test("reporting asks before creating a community report", async ({ page }) => {
