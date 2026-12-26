@@ -94,16 +94,18 @@ test("reporting asks before creating a community report", async ({ page }) => {
   const reportButton = page.getByRole("button", { name: "Report message" });
 
   const cancelDialog = page.waitForEvent("dialog");
-  await reportButton.click();
+  const cancelClick = reportButton.click();
   const firstDialog = await cancelDialog;
   expect(firstDialog.message()).toContain("Report this message to moderators?");
   await firstDialog.dismiss();
+  await cancelClick;
   expect(await page.evaluate(() => window.__uacE2E.calls.filter(call => call.name === "report_message").length)).toBe(0);
 
   const acceptDialog = page.waitForEvent("dialog");
-  await reportButton.click();
+  const acceptClick = reportButton.click();
   const secondDialog = await acceptDialog;
   await secondDialog.accept();
+  await acceptClick;
   await expect(page.getByText("Thanks — your report was submitted.", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.__uacE2E.calls.filter(call => call.name === "report_message").length)).toBe(1);
 });
