@@ -331,7 +331,7 @@
         "FunctionName": "usaanimeclub-preview-event-auth",
         "Description": "Validates guest sessions and private room membership for AppSync Events",
         "Runtime": "python3.12",
-        "Handler": "authorizer.lambda_handler",
+        "Handler": "index.lambda_handler",
         "Role": {
           "Fn::GetAtt": [
             "ChatRole",
