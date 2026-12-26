@@ -267,6 +267,75 @@ class ChatHandlerTests(unittest.TestCase):
         self.assertEqual(error.exception.status, 404)
 
 
+    def test_moderation_allows_usa_anime_club_room_and_invite_links(self):
+        allowed_messages = [
+            "Room: https://usaanimeclub.com/rooms/frieren",
+            "Invite: https://chat.usaanimeclub.com/invite/abc123",
+            "Invite: www.usaanimeclub.com/invite/abc123",
+        ]
+        for body in allowed_messages:
+            with self.subTest(body=body):
+                self.assertIsNone(handler.message_moderation_reason(body))
+
+    def test_moderation_blocks_external_and_lookalike_links(self):
+        blocked_messages = [
+            "Visit https://example.com",
+            "Visit www.example.org",
+            "Visit example.net",
+            "Visit https://usaanimeclub.com.evil.example",
+        ]
+        for body in blocked_messages:
+            with self.subTest(body=body):
+                self.assertIn("External links", handler.message_moderation_reason(body))
+
+    def test_moderation_blocks_obfuscated_external_links(self):
+        for body in ("Open hxxps://example.com", "Open example[.]com"):
+            with self.subTest(body=body):
+                self.assertIn("External links", handler.message_moderation_reason(body))
+
+    def test_moderation_blocks_common_promotional_phrases(self):
+        blocked_messages = (
+            "Follow me on Instagram",
+            "Join our Discord",
+            "Order now",
+            "DM me for prices",
+        )
+        for body in blocked_messages:
+            with self.subTest(body=body):
+                self.assertIn("Promotional messages", handler.message_moderation_reason(body))
+
+    def test_moderation_allows_ordinary_anime_discussion(self):
+        self.assertIsNone(handler.message_moderation_reason("I liked the new episode's pacing."))
+
+    @patch.object(handler, "require_member", return_value={"id": "global"})
+    @patch.object(handler, "require_profile", return_value={"display_name": "Mochi"})
+    @patch.object(handler, "publish_event")
+    def test_rejected_external_link_is_never_saved_or_published(self, publish, _profile, _member):
+        table = Mock()
+        with patch.object(handler, "table", table):
+            with self.assertRaises(handler.ChatError) as error:
+                handler.send_message("global", "guest-1", {"body": "E2E check https://example.invalid"})
+
+        self.assertEqual(error.exception.status, 422)
+        table.put_item.assert_not_called()
+        publish.assert_not_called()
+
+    @patch.object(handler, "require_member", return_value={"id": "global"})
+    @patch.object(handler, "require_profile", return_value={"display_name": "Mochi"})
+    @patch.object(handler, "publish_event")
+    def test_allowed_club_link_can_be_sent(self, publish, _profile, _member):
+        table = Mock()
+        with patch.object(handler, "table", table):
+            message = handler.send_message(
+                "global", "guest-1",
+                {"body": "USA Anime Club invite: https://usaanimeclub.com/invite/abc123"}
+            )
+
+        self.assertIn("usaanimeclub.com/invite/abc123", message["body"])
+        table.put_item.assert_called_once()
+        publish.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
 

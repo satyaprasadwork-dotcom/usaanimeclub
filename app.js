@@ -428,7 +428,11 @@
           ? `<div class="empty-directory"><span>✦</span><strong>This is a private group.</strong><small>Select All groups or Private to see the invite result.</small></div>`
           : query
             ? `<div class="empty-directory"><span>✦</span><strong>No groups found for that search.</strong><small>Try a group name, or use Join with link or ID.</small></div>`
-            : `<div class="empty-directory"><span>✦</span><strong>No public groups yet.</strong><small>Create a group and invite people who share your fandom.</small></div>`;
+            : state.groupFilter === "Private"
+          ? `<div class="empty-directory"><span>✦</span><strong>No private groups yet.</strong><small>Private groups are invite-only. Join with a link or ID.</small></div>`
+          : state.groupFilter === "Public"
+            ? `<div class="empty-directory"><span>✦</span><strong>No public groups yet.</strong><small>Create a group and invite people who share your fandom.</small></div>`
+            : `<div class="empty-directory"><span>✦</span><strong>No groups yet.</strong><small>Create a group or join with a link or ID.</small></div>`;
     const heading = $("#directoryHeading");
     if (heading) heading.textContent = `${state.groupFilter} groups`;
   }
@@ -1132,7 +1136,12 @@
     const report = event.target.closest("[data-report]");
     if (report) {
       if (!state.chat) { showToast("Chat is temporarily offline. Try again shortly."); return; }
-      state.chat.rpc("report_message", { p_message_id: report.dataset.report, p_reason: "Community report" }).then(({ error }) => showToast(error ? "Couldn’t send report." : "Thanks — your report was submitted."));
+      if (!window.confirm("Report this message to moderators? A community report will be sent.")) return;
+      if (report.disabled) return;
+      report.disabled = true;
+      state.chat.rpc("report_message", { p_message_id: report.dataset.report, p_reason: "Community report" })
+        .then(({ error }) => showToast(error ? "Couldn’t send report." : "Thanks — your report was submitted."))
+        .finally(() => { if (report.isConnected) report.disabled = false; });
     }
   }
 
